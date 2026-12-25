@@ -39,9 +39,10 @@
   .sidebar {
     width: 244px; background: var(--surface); backdrop-filter: blur(18px);
     border-right: 1px solid var(--border); padding: 20px 14px;
-    display: flex; flex-direction: column; position: sticky; top: 0; height: 100vh; z-index: 30;
+    display: flex; flex-direction: column; position: sticky; top: 0; height: 100vh; height: 100dvh; z-index: 30;
+    overflow: hidden;
   }
-  .brand { padding: 6px 10px 18px; border-bottom: 1px solid var(--border); margin-bottom: 14px; }
+  .brand { padding: 6px 10px 18px; border-bottom: 1px solid var(--border); margin-bottom: 14px; flex-shrink: 0; }
   .brand-kicker {
     font-size: 10.5px; letter-spacing: 0.12em; font-weight: 700; text-transform: uppercase;
     background: linear-gradient(110deg, var(--primary), var(--teal), var(--primary));
@@ -53,7 +54,11 @@
   .brand-sub { font-size: 11.5px; color: var(--text-muted); margin-top: 5px; display: flex; align-items: center; gap: 6px; }
   .live-dot { width: 7px; height: 7px; border-radius: 50%; background: #10b981; animation: pulse 2.2s infinite; flex-shrink: 0; }
   @keyframes pulse { 0%{box-shadow:0 0 0 0 rgba(16,185,129,.55)} 70%{box-shadow:0 0 0 7px rgba(16,185,129,0)} 100%{box-shadow:0 0 0 0 rgba(16,185,129,0)} }
-  .nav-list { display: flex; flex-direction: column; gap: 3px; flex: 1; }
+  .nav-list {
+    display: flex; flex-direction: column; gap: 3px; flex: 1;
+    min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain; padding-right: 2px;
+  }
   .nav-btn {
     border: 1px solid transparent; background: transparent; color: var(--text-muted);
     padding: 9px 12px; border-radius: 12px; font-size: 13px; font-weight: 500;
@@ -70,7 +75,9 @@
   }
   .nav-btn.active .nav-pill { background: var(--primary); color: #fff; }
   .b-fail { background: rgba(190,90,105,0.16); color: var(--rose); }
-  .sidebar-footer { padding: 12px 10px 2px; border-top: 1px solid var(--border); font-size: 11.5px; color: var(--text-muted); }
+  .sidebar-footer { padding: 12px 10px 2px; border-top: 1px solid var(--border); font-size: 11.5px; color: var(--text-muted); flex-shrink: 0; }
+  .sidebar-mask { display: none; position: fixed; inset: 0; background: rgba(14,19,31,0.45); z-index: 45; }
+  .sidebar-mask.open { display: block; }
   .maker-pill { display: inline-flex; align-items: center; gap: 6px; margin-top: 8px; padding: 4px 11px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--border); color: var(--text); font-size: 11.5px; font-weight: 650; }
   .main { flex: 1; min-width: 0; padding: 22px 24px 48px; }
   .topbar { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 18px; flex-wrap: wrap; }
@@ -160,9 +167,17 @@
   .tl-item.is-corr::before { background: var(--ochre); }
   .tl-item.is-term::before { background: var(--rose); }
   @media (max-width: 960px) {
+    body.sidebar-open { overflow: hidden; }
     .grid-2 { grid-template-columns: 1fr; }
-    .sidebar { position: fixed; left: 0; transform: translateX(-100%); transition: transform .2s ease; }
+    .sidebar {
+      position: fixed; left: 0; top: 0; bottom: 0; height: 100vh; height: 100dvh;
+      width: min(272px, 82vw); z-index: 50;
+      transform: translateX(-100%); transition: transform .22s cubic-bezier(.16,1,.3,1);
+      box-shadow: 12px 0 36px rgba(15,23,42,0.22);
+      padding-bottom: max(18px, env(safe-area-inset-bottom));
+    }
     .sidebar.open { transform: translateX(0); }
+    .filters input { min-width: 0; width: 100%; }
     .mobile-menu-btn { display: inline-flex; }
     .main { padding: 16px 14px 36px; }
     .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
@@ -177,6 +192,7 @@
 </head>
 <body>
 <div class="app">
+  <div class="sidebar-mask" id="sidebar-mask"></div>
   <aside class="sidebar" id="sidebar">
     <div class="brand">
       <div class="brand-kicker">CCGP Central · Beijing</div>
@@ -240,6 +256,11 @@
     <section class="view" id="view-rebid">
       <div class="card">
         <div class="card-head"><div><div class="card-title">二次/重新招标捡漏清单</div><div class="card-sub">已剔除二次装修、二次供水等误判，聚焦竞争更友好的重招机会</div></div><button class="icon-btn" onclick="exportRebidCSV()">⬇ 导出 CSV</button></div>
+        <div class="filters">
+          <input type="text" id="rb-q" placeholder="搜索项目名称 / 采购单位 / 品目...">
+          <select id="rb-sec"><option value="">全部板块</option><option value="部委/机关">部委/机关</option><option value="高校">高校</option><option value="科研院所">科研院所</option><option value="医院">医院</option><option value="其他">其他</option></select>
+          <span id="rb-cnt" style="font-size:12px;color:var(--text-muted)"></span>
+        </div>
         <div class="table-wrap"><table class="resp-table" id="tbl-rebid"></table></div>
       </div>
     </section>
@@ -250,7 +271,12 @@
         <div class="chart-box tall" id="chart-ss-buyers"></div>
       </div>
       <div class="card">
-        <div class="card-head"><div><div class="card-title">单一来源公告明细（最新 120 条）</div></div></div>
+        <div class="card-head"><div><div class="card-title">单一来源公告明细</div></div></div>
+        <div class="filters">
+          <input type="text" id="ss-q" placeholder="搜索项目名称 / 采购单位 / 品目...">
+          <select id="ss-sec"><option value="">全部板块</option><option value="部委/机关">部委/机关</option><option value="高校">高校</option><option value="科研院所">科研院所</option><option value="医院">医院</option><option value="其他">其他</option></select>
+          <span id="ss-cnt" style="font-size:12px;color:var(--text-muted)"></span>
+        </div>
         <div class="table-wrap"><table class="resp-table" id="tbl-ss"></table></div>
       </div>
     </section>
@@ -258,22 +284,61 @@
     <section class="view" id="view-prequal">
       <div class="card">
         <div class="card-head"><div><div class="card-title">资格预审先机雷达</div><div class="card-sub">在正式发标前提前锁定高门槛重点项目</div></div></div>
+        <div class="filters">
+          <input type="text" id="pq-q" placeholder="搜索项目名称 / 采购单位 / 品目...">
+          <select id="pq-sec"><option value="">全部板块</option><option value="部委/机关">部委/机关</option><option value="高校">高校</option><option value="科研院所">科研院所</option><option value="医院">医院</option><option value="其他">其他</option></select>
+          <span id="pq-cnt" style="font-size:12px;color:var(--text-muted)"></span>
+        </div>
         <div class="table-wrap"><table class="resp-table" id="tbl-prequal"></table></div>
       </div>
     </section>
 
     <section class="view" id="view-pricing">
       <div class="card">
-        <div class="card-head"><div><div class="card-title">智能报价估算器</div><div class="card-sub">输入项目预算并选择官方品目，参考历史成交均值与下浮率估算合理报价区间</div></div></div>
+        <div class="card-head"><div><div class="card-title">历史中标折扣报价测算器</div><div class="card-sub">输入目标项目预算金额，结合同类别历史中标折扣率（中标价 / 预算价）测算 P25 / 中位 / P75 合理报价区间</div></div></div>
         <div class="filters">
-          <input type="number" id="bp-budget" placeholder="输入项目预算（万元），例如 200" value="200" style="max-width:260px">
-          <select id="bp-pinmu"></select>
-          <button class="icon-btn" onclick="calcQuote()">计算参考报价</button>
+          <input type="number" id="bp-budget" step="0.01" placeholder="输入预算金额（万元），例如 200" value="200" style="max-width:240px">
+          <select id="bp-ptype" style="max-width:180px">
+            <option value="货物类">货物类</option>
+            <option value="服务类">服务类</option>
+            <option value="工程类">工程类</option>
+            <option value="全部">全部类型</option>
+          </select>
         </div>
-        <div id="bp-result" style="font-size:13.5px;padding:12px 14px;border-radius:12px;background:var(--surface-2)"></div>
+        <div class="kpi-grid" id="bp-calc-cards" style="margin-bottom:0"></div>
       </div>
       <div class="card">
-        <div class="card-head"><div><div class="card-title">各品目历史中标基准与头号对手</div><div class="card-sub">展示 ≥2 条中标样本的官方三级品目</div></div></div>
+        <div class="card-head"><div><div class="card-title">竞争对手画像（按中标次数与总额排序）</div><div class="card-sub">聚合各中标供应商的历史中标数、中标总额与平均折扣率；点击供应商查看中标样本</div></div></div>
+        <div class="filters">
+          <input type="text" id="comp-q" placeholder="搜索竞争对手名称...">
+          <select id="comp-type" style="max-width:160px">
+            <option value="">全部类型</option>
+            <option value="货物类">货物类</option>
+            <option value="服务类">服务类</option>
+            <option value="工程类">工程类</option>
+          </select>
+          <span id="comp-cnt" style="font-size:12px;color:var(--text-muted)"></span>
+        </div>
+        <div class="table-wrap"><table class="resp-table" id="tbl-comp"></table></div>
+      </div>
+      <div class="card">
+        <div class="card-head"><div><div class="card-title">采购人偏好与粘性识别（项目数 ≥ 2）</div><div class="card-sub">识别流标率、平均采购周期、平均折扣以及单一供应商集中度（占比 ≥50% 且中标 ≥2 次标为高粘性）</div></div></div>
+        <div class="filters">
+          <input type="text" id="bpref-q" placeholder="搜索采购人名称或高频中标人...">
+          <select id="bpref-sticky" style="max-width:160px">
+            <option value="">全部采购人</option>
+            <option value="1">仅看高粘性</option>
+          </select>
+          <span id="bpref-cnt" style="font-size:12px;color:var(--text-muted)"></span>
+        </div>
+        <div class="table-wrap"><table class="resp-table" id="tbl-bpref"></table></div>
+      </div>
+      <div class="card">
+        <div class="card-head"><div><div class="card-title">各品目历史中标基准与头号对手</div><div class="card-sub">展示 ≥2 条中标样本的官方三级品目（CCGP 特色维度）</div></div></div>
+        <div class="filters">
+          <input type="text" id="bp-q" placeholder="搜索官方品目 / 头号中标对手...">
+          <span id="bp-cnt" style="font-size:12px;color:var(--text-muted)"></span>
+        </div>
         <div class="table-wrap"><table class="resp-table" id="tbl-bench"></table></div>
       </div>
     </section>
@@ -284,6 +349,11 @@
         <div class="card-head">
           <div><div class="card-title">废标 / 终止 / 流标与更正预警明细</div><div class="card-sub">识别高流标风险单位与常见变更节点</div></div>
           <div class="seg-group" id="risk-toggle"><button class="seg-btn active" data-mode="all">全部预警</button><button class="seg-btn" data-mode="fail">仅废标/流标</button></div>
+        </div>
+        <div class="filters">
+          <input type="text" id="risk-q" placeholder="搜索项目名称 / 采购单位 / 预警类型...">
+          <select id="risk-sec"><option value="">全部板块</option><option value="部委/机关">部委/机关</option><option value="高校">高校</option><option value="科研院所">科研院所</option><option value="医院">医院</option><option value="其他">其他</option></select>
+          <span id="risk-cnt" style="font-size:12px;color:var(--text-muted)"></span>
         </div>
         <div class="table-wrap"><table class="resp-table" id="tbl-risks"></table></div>
       </div>
@@ -300,6 +370,7 @@
         </div>
         <div class="filters">
           <input type="text" id="r-watch" placeholder="输入主营关键词订阅匹配（逗号分隔，如：信息化,软件,运维,安全），自动保存...">
+          <input type="text" id="r-q" placeholder="搜索项目名称 / 编号 / 采购人 / 代理...">
           <select id="r-type">
             <option value="">全部类型</option>
             <option value="货物类">货物类</option>
@@ -313,6 +384,11 @@
             <option value="15">15 天内开标</option>
             <option value="all">全部（含已过期）</option>
           </select>
+          <select id="r-match">
+            <option value="">全部商机</option>
+            <option value="hit">仅看匹配订阅词</option>
+          </select>
+          <span id="r-cnt" style="font-size:12px;color:var(--text-muted)"></span>
         </div>
         <div class="table-wrap"><table class="resp-table" id="tbl-radar"></table></div>
       </div>
@@ -367,10 +443,12 @@
       </div>
       <div class="card" style="margin-top:16px">
         <div class="card-head"><div><div class="card-title">高频废标 / 终止采购单位 Top 12</div><div class="card-sub">投标前重点复核资格门槛与评分细则</div></div></div>
+        <div class="filters"><input type="text" id="org-fail-q" placeholder="搜索采购单位名称..."></div>
         <div class="table-wrap"><table class="resp-table" id="tbl-fail-buyers"></table></div>
       </div>
       <div class="card" style="margin-top:16px">
         <div class="card-head"><div><div class="card-title">高频招标代理机构</div><div class="card-sub">含累计及平均代理费</div></div></div>
+        <div class="filters"><input type="text" id="org-agent-q" placeholder="搜索代理机构名称..."></div>
         <div class="table-wrap"><table class="resp-table" id="tbl-agents"></table></div>
       </div>
     </section>
@@ -381,7 +459,16 @@
         <div class="net-wrap" id="network-container"></div>
       </div>
       <div class="card">
-        <div class="card-head"><div><div class="card-title">活跃评审专家台账</div><div class="card-sub">点击姓名打开完整评审记录</div></div></div>
+        <div class="card-head"><div><div class="card-title">活跃评审专家台账</div><div class="card-sub">支持按姓名或搭档全量检索，点击姓名打开完整评审记录</div></div></div>
+        <div class="filters">
+          <input type="text" id="exp-q" placeholder="搜索专家姓名 / 最常搭档...">
+          <select id="exp-sort">
+            <option value="count">按评审次数排序</option>
+            <option value="buyer_cnt">按采购单位数排序</option>
+            <option value="amount_wan">按涉评金额排序</option>
+          </select>
+          <span id="exp-cnt" style="font-size:12px;color:var(--text-muted)"></span>
+        </div>
         <div class="table-wrap"><table class="resp-table" id="tbl-experts"></table></div>
       </div>
     </section>
@@ -476,9 +563,16 @@ function drawSectors() {
       .tooltip({title:'name',items:[{field:'amount_wan',name:'金额',valueFormatter:v=>fmtWan(v)}]});
   });
 }
+function getFilteredRebid() {
+  const q = (document.getElementById('rb-q')?.value || '').trim().toLowerCase();
+  const sec = document.getElementById('rb-sec')?.value || '';
+  return DATA.rebids.filter(r => (!sec || r.sector === sec) && (!q || `${r.title} ${r.buyer} ${r.pinmu} ${r.cat}`.toLowerCase().includes(q)));
+}
 function drawRebid() {
+  const rows = getFilteredRebid();
+  const elCnt = document.getElementById('rb-cnt'); if (elCnt) elCnt.textContent = `共 ${rows.length} 条`;
   document.getElementById('tbl-rebid').innerHTML = `<thead><tr><th>栏目</th><th>板块</th><th>日期</th><th>项目名称</th><th>采购单位</th><th>金额</th></tr></thead><tbody>` +
-    DATA.rebids.map(r=>`<tr><td data-label="栏目" class="nw"><span class="badge b-corr">${esc(r.cat)}</span></td><td data-label="板块" class="nw">${esc(r.sector)}</td><td data-label="日期" class="nw">${esc(r.date)}</td><td data-label="项目" class="full-row"><a class="link-title" href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.title)}</a></td><td data-label="采购单位">${esc(r.buyer||'—')}</td><td data-label="金额" class="amt-hl nw">${fmtWan(r.amt)}</td></tr>`).join('') + `</tbody>`;
+    rows.map(r=>`<tr><td data-label="栏目" class="nw"><span class="badge b-corr">${esc(r.cat)}</span></td><td data-label="板块" class="nw">${esc(r.sector)}</td><td data-label="日期" class="nw">${esc(r.date)}</td><td data-label="项目" class="full-row"><a class="link-title" href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.title)}</a></td><td data-label="采购单位">${esc(r.buyer||'—')}</td><td data-label="金额" class="amt-hl nw">${fmtWan(r.amt)}</td></tr>`).join('') + `</tbody>`;
 }
 function drawSingle() {
   const rows = [...DATA.single_source.top_buyers].reverse().map(d=>({...d,label:shortName(d.name,14)}));
@@ -489,38 +583,94 @@ function drawSingle() {
       .label({text:'count',textAlign:'start',dx:6,fontSize:11.5})
       .tooltip({title:'name',items:[{field:'count',name:'单一来源次数'}]});
   });
+  drawSingleTable();
+}
+function drawSingleTable() {
+  const q = (document.getElementById('ss-q')?.value || '').trim().toLowerCase();
+  const sec = document.getElementById('ss-sec')?.value || '';
+  const rows = DATA.single_source.rows.filter(r => (!sec || r.sector === sec) && (!q || `${r.title} ${r.buyer} ${r.pinmu}`.toLowerCase().includes(q)));
+  const elCnt = document.getElementById('ss-cnt'); if (elCnt) elCnt.textContent = `共 ${rows.length} 条`;
   document.getElementById('tbl-ss').innerHTML = `<thead><tr><th>板块</th><th>日期</th><th>项目名称</th><th>采购单位</th><th>品目</th><th>预算</th></tr></thead><tbody>` +
-    DATA.single_source.rows.map(r=>`<tr><td data-label="板块" class="nw">${esc(r.sector)}</td><td data-label="日期" class="nw">${esc(r.date)}</td><td data-label="项目" class="full-row"><a class="link-title" href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.title)}</a></td><td data-label="采购单位">${esc(r.buyer||'—')}</td><td data-label="品目" class="nw">${esc(r.pinmu)}</td><td data-label="预算" class="amt-hl nw">${fmtWan(r.budget)}</td></tr>`).join('') + `</tbody>`;
+    rows.map(r=>`<tr><td data-label="板块" class="nw">${esc(r.sector)}</td><td data-label="日期" class="nw">${esc(r.date)}</td><td data-label="项目" class="full-row"><a class="link-title" href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.title)}</a></td><td data-label="采购单位">${esc(r.buyer||'—')}</td><td data-label="品目" class="nw">${esc(r.pinmu)}</td><td data-label="预算" class="amt-hl nw">${fmtWan(r.budget)}</td></tr>`).join('') + `</tbody>`;
 }
 function drawPrequal() {
+  const q = (document.getElementById('pq-q')?.value || '').trim().toLowerCase();
+  const sec = document.getElementById('pq-sec')?.value || '';
+  const rows = DATA.prequal.filter(r => (!sec || r.sector === sec) && (!q || `${r.title} ${r.buyer} ${r.pinmu}`.toLowerCase().includes(q)));
+  const elCnt = document.getElementById('pq-cnt'); if (elCnt) elCnt.textContent = `共 ${rows.length} 条`;
   document.getElementById('tbl-prequal').innerHTML = `<thead><tr><th>板块</th><th>日期</th><th>项目名称</th><th>采购单位</th><th>品目</th><th>预算</th></tr></thead><tbody>` +
-    DATA.prequal.map(r=>`<tr><td data-label="板块" class="nw">${esc(r.sector)}</td><td data-label="日期" class="nw">${esc(r.date)}</td><td data-label="项目" class="full-row"><a class="link-title" href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.title)}</a></td><td data-label="采购单位">${esc(r.buyer||'—')}</td><td data-label="品目" class="nw">${esc(r.pinmu)}</td><td data-label="预算" class="amt-hl nw">${fmtWan(r.budget)}</td></tr>`).join('') + `</tbody>`;
+    rows.map(r=>`<tr><td data-label="板块" class="nw">${esc(r.sector)}</td><td data-label="日期" class="nw">${esc(r.date)}</td><td data-label="项目" class="full-row"><a class="link-title" href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.title)}</a></td><td data-label="采购单位">${esc(r.buyer||'—')}</td><td data-label="品目" class="nw">${esc(r.pinmu)}</td><td data-label="预算" class="amt-hl nw">${fmtWan(r.budget)}</td></tr>`).join('') + `</tbody>`;
 }
-window.exportRebidCSV=()=>downloadCSV(`CCGP二次招标捡漏_${DATA.meta.today}.csv`,['栏目','板块','日期','项目名称','采购单位','品目','金额(万)','链接'],DATA.rebids.map(r=>[r.cat,r.sector,r.date,r.title,r.buyer,r.pinmu,r.amt,r.url]));
+window.exportRebidCSV=()=>downloadCSV(`CCGP二次招标捡漏_${DATA.meta.today}.csv`,['栏目','板块','日期','项目名称','采购单位','品目','金额(万)','链接'],getFilteredRebid().map(r=>[r.cat,r.sector,r.date,r.title,r.buyer,r.pinmu,r.amt,r.url]));
 
 function drawPricing() {
-  const sel = document.getElementById('bp-pinmu');
-  if (!sel.options.length) {
-    DATA.pricing_bench.forEach(p => {
-      const o = document.createElement('option');
-      o.value = p.pinmu; o.textContent = `${p.pinmu} (${p.win_cnt}例)`; sel.appendChild(o);
-    });
-  }
   window.calcQuote();
+  drawCompTable();
+  drawBprefTable();
+  drawPricingBench();
+}
+function drawCompTable() {
+  const q = (document.getElementById('comp-q')?.value || '').trim().toLowerCase();
+  const tp = document.getElementById('comp-type')?.value || '';
+  const rows = (DATA.competitors || []).filter(c => (!tp || c.main_type === tp) && (!q || c.name.toLowerCase().includes(q)));
+  const elCnt = document.getElementById('comp-cnt'); if (elCnt) elCnt.textContent = `共 ${rows.length} 家${rows.length>120?'（显示前 120 家）':''}`;
+  document.getElementById('tbl-comp').innerHTML = `<thead><tr><th>#</th><th>中标供应商</th><th>主营类型</th><th style="text-align:right">中标数</th><th style="text-align:right">中标总额(万)</th><th style="text-align:right">平均折扣</th></tr></thead><tbody>` +
+    rows.slice(0,120).map((c,i)=>`<tr class="clickable" onclick="openCompany('${esc(c.name)}')">
+      <td data-label="排名" class="nw">${i+1}</td>
+      <td data-label="中标供应商" class="full-row"><span class="winner-hl">${esc(c.name)}</span></td>
+      <td data-label="主营类型" class="nw"><span class="badge">${esc(c.main_type)}</span></td>
+      <td data-label="中标数" class="nw" style="text-align:right">${c.count}</td>
+      <td data-label="中标总额" class="amt-hl nw" style="text-align:right">${fmtWan(c.total_wan)}</td>
+      <td data-label="平均折扣" class="nw" style="text-align:right">${c.avg_disc!=null?c.avg_disc+'%':'—'}</td>
+    </tr>`).join('') + `</tbody>`;
+}
+function drawBprefTable() {
+  const q = (document.getElementById('bpref-q')?.value || '').trim().toLowerCase();
+  const stickyOnly = document.getElementById('bpref-sticky')?.value === '1';
+  const rows = (DATA.buyer_prefs || []).filter(b => {
+    const isSticky = b.conc_pct >= 50 && b.top_winner_cnt >= 2;
+    if (stickyOnly && !isSticky) return false;
+    return !q || `${b.name} ${b.top_winner}`.toLowerCase().includes(q);
+  });
+  const elCnt = document.getElementById('bpref-cnt'); if (elCnt) elCnt.textContent = `共 ${rows.length} 家${rows.length>120?'（显示前 120 家）':''}`;
+  document.getElementById('tbl-bpref').innerHTML = `<thead><tr><th>#</th><th>采购人</th><th style="text-align:right">项目数</th><th style="text-align:right">流标率</th><th style="text-align:right">平均周期(天)</th><th style="text-align:right">平均折扣</th><th>最高频中标人（集中度）</th></tr></thead><tbody>` +
+    rows.slice(0,120).map((b,i)=>{
+      const isSticky = b.conc_pct >= 50 && b.top_winner_cnt >= 2;
+      const topTxt = b.top_winner ? `<a class="link-title winner-hl" onclick="openCompany('${esc(b.top_winner)}')">${esc(shortName(b.top_winner,14))}</a> <span class="badge ${isSticky?'b-fail':''}">${b.conc_pct}%${isSticky?' 高粘性':''}</span>` : '—';
+      return `<tr>
+        <td data-label="排名" class="nw">${i+1}</td>
+        <td data-label="采购人" class="full-row">${esc(b.name)}</td>
+        <td data-label="项目数" class="nw" style="text-align:right">${b.proj_cnt}</td>
+        <td data-label="流标率" class="nw" style="text-align:right">${b.fail_rate}%</td>
+        <td data-label="平均周期" class="nw" style="text-align:right">${b.avg_cycle!=null?b.avg_cycle+'天':'—'}</td>
+        <td data-label="平均折扣" class="nw" style="text-align:right">${b.avg_disc!=null?b.avg_disc+'%':'—'}</td>
+        <td data-label="最高频中标人">${topTxt}</td>
+      </tr>`;
+    }).join('') + `</tbody>`;
+}
+function drawPricingBench() {
+  const q = (document.getElementById('bp-q')?.value || '').trim().toLowerCase();
+  const rows = DATA.pricing_bench.filter(p => !q || `${p.pinmu} ${p.top_winner}`.toLowerCase().includes(q));
+  const elCnt = document.getElementById('bp-cnt'); if (elCnt) elCnt.textContent = `共 ${rows.length} 个品目`;
   document.getElementById('tbl-bench').innerHTML = `<thead><tr><th>官方品目</th><th>中标样本</th><th>历史均价</th><th>历史中位价</th><th>平均节资率</th><th>头号中标对手</th></tr></thead><tbody>` +
-    DATA.pricing_bench.map(p=>`<tr><td data-label="品目" class="nw"><span class="badge b-bid">${esc(p.pinmu)}</span></td><td data-label="样本" class="nw">${p.win_cnt} 条</td><td data-label="均价" class="amt-hl nw">${fmtWan(p.avg_win)}</td><td data-label="中位价" class="amt-hl nw">${fmtWan(p.med_win)}</td><td data-label="节资率" class="nw">${p.avg_saving!=null?p.avg_saving+'%':'—'}</td><td data-label="头号对手">${p.top_winner!=='—'?`<a class="link-title winner-hl" onclick="openCompany('${esc(p.top_winner)}')">${esc(p.top_winner)}</a>`:'—'}</td></tr>`).join('') + `</tbody>`;
+    rows.map(p=>`<tr><td data-label="品目" class="nw"><span class="badge b-bid">${esc(p.pinmu)}</span></td><td data-label="样本" class="nw">${p.win_cnt} 条</td><td data-label="均价" class="amt-hl nw">${fmtWan(p.avg_win)}</td><td data-label="中位价" class="amt-hl nw">${fmtWan(p.med_win)}</td><td data-label="节资率" class="nw">${p.avg_saving!=null?p.avg_saving+'%':'—'}</td><td data-label="头号对手">${p.top_winner!=='—'?`<a class="link-title winner-hl" onclick="openCompany('${esc(p.top_winner)}')">${esc(p.top_winner)}</a>`:'—'}</td></tr>`).join('') + `</tbody>`;
 }
 window.calcQuote = () => {
   const b = parseFloat(document.getElementById('bp-budget').value || '0');
-  const pm = document.getElementById('bp-pinmu').value;
-  const info = DATA.pricing_bench.find(x => x.pinmu === pm) || { avg_saving: 6.5, avg_win: 0, top_winner: '—' };
-  const sav = info.avg_saving != null ? info.avg_saving : 6.5;
-  const mid = b * (1 - sav / 100);
-  const lo = b * (1 - Math.min(25, sav + 4) / 100);
-  const hi = b * (1 - Math.max(0.5, sav - 3) / 100);
-  document.getElementById('bp-result').innerHTML = b > 0
-    ? `参考节资率 <strong>${sav}%</strong> → 建议报价区间 <span class="amt-hl">${fmtWan(lo)}</span> ~ <span class="amt-hl">${fmtWan(hi)}</span>（中枢参考 <span class="amt-hl">${fmtWan(mid)}</span>） · 该品目常见强对手：<span class="winner-hl">${esc(info.top_winner)}</span>`
-    : '请输入大于 0 的预算金额。';
+  const tp = document.getElementById('bp-ptype').value;
+  const st = (DATA.discount_stats && DATA.discount_stats[tp]) || { n: 0, p25: null, med: null, p75: null, avg: null };
+  const el = document.getElementById('bp-calc-cards');
+  if (!(b > 0) || !st.n) {
+    el.innerHTML = `<div class="kpi-card"><div class="kpi-label">提示</div><div class="kpi-val" style="font-size:15px">请输入大于 0 的预算金额</div><div class="kpi-sub">当前类别有效样本 ${st.n} 例</div></div>`;
+    return;
+  }
+  const p25Amt = b * st.p25 / 100, medAmt = b * st.med / 100, p75Amt = b * st.p75 / 100;
+  el.innerHTML = [
+    ['P25 激进报价', fmtWan(p25Amt), `折扣率 ${st.p25}%（竞争激烈）`, 'amt-hl'],
+    ['中位稳健报价', fmtWan(medAmt), `折扣率 ${st.med}%（历史中位数）`, 'amt-hl'],
+    ['P75 保守报价', fmtWan(p75Amt), `折扣率 ${st.p75}%（利润较宽）`, 'amt-hl'],
+    ['参考样本与均值', `${st.n} 对`, `${tp}平均折扣 ${st.avg}%`, ''],
+  ].map(([k,v,s,cls])=>`<div class="kpi-card"><div class="kpi-label">${k}</div><div class="kpi-val ${cls}">${v}</div><div class="kpi-sub">${s}</div></div>`).join('');
 };
 let riskMode = 'all';
 function drawRisks() {
@@ -532,9 +682,13 @@ function drawRisks() {
   drawRisksTable();
 }
 function drawRisksTable() {
-  const rows = riskMode === 'fail' ? DATA.risks.filter(x => x.is_fail) : DATA.risks;
+  const q = (document.getElementById('risk-q')?.value || '').trim().toLowerCase();
+  const sec = document.getElementById('risk-sec')?.value || '';
+  const base = riskMode === 'fail' ? DATA.risks.filter(x => x.is_fail) : DATA.risks;
+  const rows = base.filter(r => (!sec || r.sector === sec) && (!q || `${r.title} ${r.buyer} ${r.kind} ${r.cat}`.toLowerCase().includes(q)));
+  const elCnt = document.getElementById('risk-cnt'); if (elCnt) elCnt.textContent = `共 ${rows.length} 条${rows.length>200?'（显示前 200 条）':''}`;
   document.getElementById('tbl-risks').innerHTML = `<thead><tr><th>类型</th><th>栏目</th><th>板块</th><th>日期</th><th>项目名称</th><th>采购单位</th></tr></thead><tbody>` +
-    rows.slice(0,150).map(r=>`<tr><td data-label="类型" class="nw"><span class="badge ${r.is_fail?'b-fail':'b-corr'}">${esc(r.kind)}</span></td><td data-label="栏目" class="nw">${esc(r.cat)}</td><td data-label="板块" class="nw">${esc(r.sector)}</td><td data-label="日期" class="nw">${esc(r.date)}</td><td data-label="项目" class="full-row"><a class="link-title" href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.title)}</a></td><td data-label="采购单位">${esc(r.buyer||'—')}</td></tr>`).join('') + `</tbody>`;
+    rows.slice(0,200).map(r=>`<tr><td data-label="类型" class="nw"><span class="badge ${r.is_fail?'b-fail':'b-corr'}">${esc(r.kind)}</span></td><td data-label="栏目" class="nw">${esc(r.cat)}</td><td data-label="板块" class="nw">${esc(r.sector)}</td><td data-label="日期" class="nw">${esc(r.date)}</td><td data-label="项目" class="full-row"><a class="link-title" href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.title)}</a></td><td data-label="采购单位">${esc(r.buyer||'—')}</td></tr>`).join('') + `</tbody>`;
 }
 
 function drawOverview() {
@@ -595,16 +749,22 @@ function drawRadar() {
   const rawKw = rWatch.value.trim();
   try { localStorage.setItem(WATCH_KEY, rawKw); } catch(e) {}
   const kws = rawKw.split(/[,，\s]+/).map(s => s.trim()).filter(Boolean);
+  const q = (document.getElementById('r-q')?.value || '').trim().toLowerCase();
   const tp = document.getElementById('r-type').value;
   const win = document.getElementById('r-win').value;
+  const matchOnly = document.getElementById('r-match')?.value === 'hit';
 
   const rows = DATA.radar.filter(r => {
     if (tp && r.type !== tp) return false;
+    if (q && !`${r.title} ${r.code} ${r.buyer} ${r.agent} ${r.pinmu}`.toLowerCase().includes(q)) return false;
+    const hit = kws.find(k => (r.title + ' ' + r.pinmu).includes(k));
+    if (matchOnly && !hit) return false;
     const diff = radarDiff(r.open);
     if (win === 'upcoming' && (diff === null || diff < 0)) return false;
     else if (win !== 'all' && win !== 'upcoming' && (diff === null || diff < 0 || diff > Number(win))) return false;
     return true;
   });
+  const elCnt = document.getElementById('r-cnt'); if (elCnt) elCnt.textContent = `共 ${rows.length} 条${rows.length>200?'（显示前 200 条）':''}`;
 
   document.getElementById('tbl-radar').innerHTML = `<thead><tr><th>距离开标</th><th>开标时间</th><th>类型</th><th>项目名称（点击看详情）</th><th>采购人</th><th style="text-align:right">预算/限价(万)</th></tr></thead><tbody>` +
     rows.slice(0, 200).map(r => {
@@ -687,10 +847,17 @@ function drawOrgs() {
       .label({text:d=>fmtWan(d.amount_wan),textAlign:'start',dx:10,fontSize:11});
   });
   drawWinners();
+  drawOrgsTables();
+}
+function drawOrgsTables() {
+  const fq = (document.getElementById('org-fail-q')?.value || '').trim().toLowerCase();
+  const aq = (document.getElementById('org-agent-q')?.value || '').trim().toLowerCase();
+  const fails = DATA.top_fail_buyers.filter(f => !fq || f.name.toLowerCase().includes(fq));
+  const agents = DATA.top_agents.filter(a => !aq || a.name.toLowerCase().includes(aq));
   document.getElementById('tbl-fail-buyers').innerHTML = `<thead><tr><th>#</th><th>采购单位</th><th>废标/终止/流标次数</th></tr></thead><tbody>` +
-    DATA.top_fail_buyers.map((f,i)=>`<tr><td data-label="排名" class="nw">${i+1}</td><td data-label="采购单位" class="full-row">${esc(f.name)}</td><td data-label="次数" class="nw"><span class="badge b-fail">${f.count} 次</span></td></tr>`).join('') + `</tbody>`;
+    fails.map((f,i)=>`<tr><td data-label="排名" class="nw">${i+1}</td><td data-label="采购单位" class="full-row">${esc(f.name)}</td><td data-label="次数" class="nw"><span class="badge b-fail">${f.count} 次</span></td></tr>`).join('') + `</tbody>`;
   document.getElementById('tbl-agents').innerHTML = `<thead><tr><th>#</th><th>代理机构</th><th>项目数</th><th>累计代理费</th><th>平均代理费</th></tr></thead><tbody>` +
-    DATA.top_agents.map((a,i)=>`<tr><td data-label="排名" class="nw">${i+1}</td><td data-label="代理机构" class="full-row">${esc(a.name)}</td><td data-label="项目数" class="nw">${a.count}</td><td data-label="累计代理费" class="amt-hl nw">${fmtWan(a.fee_total_wan)}</td><td data-label="平均代理费" class="nw">${fmtWan(a.fee_avg_wan)}</td></tr>`).join('') + `</tbody>`;
+    agents.map((a,i)=>`<tr><td data-label="排名" class="nw">${i+1}</td><td data-label="代理机构" class="full-row">${esc(a.name)}</td><td data-label="项目数" class="nw">${a.count}</td><td data-label="累计代理费" class="amt-hl nw">${fmtWan(a.fee_total_wan)}</td><td data-label="平均代理费" class="nw">${fmtWan(a.fee_avg_wan)}</td></tr>`).join('') + `</tbody>`;
 }
 function drawWinners() {
   const src = winMode==='it' ? DATA.top_it_winners : DATA.top_winners;
@@ -721,9 +888,18 @@ function drawExperts() {
   net.experts.forEach(d=>nodes+=`<g class="net-node" data-id="${esc(d.name)}" onclick="openExpert('${esc(d.name)}')"><circle cx="${xE}" cy="${yE[d.name]}" r="5.8" fill="#6f5ec4"/><text x="${xE-10}" y="${yE[d.name]+4}" text-anchor="end" fill="${tc}" font-size="11.5" font-weight="600">${esc(d.name)}</text></g>`);
   net.winners.forEach(d=>nodes+=`<g class="net-node" data-id="${esc(d.name)}"><circle cx="${xW}" cy="${yW[d.name]}" r="5.5" fill="#2f8a7d"/><text x="${xW+10}" y="${yW[d.name]+4}" text-anchor="start" fill="${tc}" font-size="11.5">${esc(shortName(d.name,14))}</text></g>`);
   document.getElementById('network-container').innerHTML=`<svg class="net-svg" viewBox="0 0 ${W} ${H}">${edges}${nodes}</svg>`;
-
+  drawExpertsTable();
+}
+function drawExpertsTable() {
+  const q = (document.getElementById('exp-q')?.value || '').trim().toLowerCase();
+  const sortKey = document.getElementById('exp-sort')?.value || 'count';
+  const rows = DATA.experts
+    .filter(e => !q || `${e.name} ${e.top_peer||''}`.toLowerCase().includes(q))
+    .sort((a, b) => (b[sortKey] || 0) - (a[sortKey] || 0));
+  const elCnt = document.getElementById('exp-cnt');
+  if (elCnt) elCnt.textContent = `共 ${rows.length} 位专家${rows.length>100?'（显示前 100 位）':''}`;
   document.getElementById('tbl-experts').innerHTML = `<thead><tr><th>专家姓名</th><th>评审次数</th><th>采购单位</th><th>涉评金额</th><th>最常搭档</th></tr></thead><tbody>` +
-    DATA.experts.slice(0,40).map(e=>`<tr><td data-label="专家" class="nw"><a class="link-title" onclick="openExpert('${esc(e.name)}')">${esc(e.name)}</a></td><td data-label="次数" class="nw">${e.count}</td><td data-label="单位" class="nw">${e.buyer_cnt}</td><td data-label="金额" class="amt-hl nw">${fmtWan(e.amount_wan)}</td><td data-label="搭档" class="nw">${esc(e.top_peer)} (${e.top_peer_cnt}次)</td></tr>`).join('') + `</tbody>`;
+    rows.slice(0,100).map(e=>`<tr><td data-label="专家" class="nw"><a class="link-title" onclick="openExpert('${esc(e.name)}')">${esc(e.name)}</a></td><td data-label="次数" class="nw">${e.count}</td><td data-label="单位" class="nw">${e.buyer_cnt}</td><td data-label="金额" class="amt-hl nw">${fmtWan(e.amount_wan)}</td><td data-label="搭档" class="nw">${esc(e.top_peer)} (${e.top_peer_cnt}次)</td></tr>`).join('') + `</tbody>`;
 }
 
 let ledgerPage=1, ledgerCat=''; const PAGE=20;
@@ -792,22 +968,37 @@ function downloadCSV(fn,hd,rows){ const q=v=>`"${String(v==null?'':v).replace(/"
 window.exportRadarCSV=()=>downloadCSV(`CCGP北京招标雷达_${DATA.meta.today}.csv`,['编号','项目名称','品目','采购单位','代理机构','预算(万)','开标时间','链接'],DATA.radar.map(r=>[r.code,r.title,r.pinmu,r.buyer,r.agent,r.budget,r.open,r.url]));
 window.exportLedgerCSV=()=>downloadCSV(`CCGP北京全量公告_${DATA.meta.today}.csv`,['栏目','日期','编号','项目名称','品目','采购单位','中标人','金额(万)','代理费(万)','链接'],getFilteredLedger().map(r=>[r.cat,r.date,r.code,r.title,r.pinmu,r.buyer,r.winner,r.win??r.budget,r.fee,r.url]));
 
+function setSidebarOpen(open) {
+  document.getElementById('sidebar').classList.toggle('open', open);
+  document.getElementById('sidebar-mask').classList.toggle('open', open);
+  document.body.classList.toggle('sidebar-open', open);
+}
 const rendered={};
 function switchView(n){
   document.querySelectorAll('.nav-btn').forEach(b=>b.classList.toggle('active',b.dataset.view===n));
   document.querySelectorAll('.view').forEach(v=>v.classList.toggle('active',v.id==='view-'+n));
   document.getElementById('view-title').textContent=viewTitles[n][0];
   document.getElementById('view-desc').textContent=viewTitles[n][1];
-  document.getElementById('sidebar').classList.remove('open');
+  setSidebarOpen(false);
   if(!rendered[n]){ rendered[n]=true; if(n==='overview')drawOverview(); else if(n==='pricing')drawPricing(); else if(n==='risks')drawRisks(); else if(n==='sectors')drawSectors(); else if(n==='rebid')drawRebid(); else if(n==='single')drawSingle(); else if(n==='prequal')drawPrequal(); else if(n==='radar')drawRadar(); else if(n==='lifecycle')drawLifecycle(); else if(n==='pinmu')drawPinmu(); else if(n==='orgs')drawOrgs(); else if(n==='experts')drawExperts(); else if(n==='ledger')drawLedger(); }
 }
 document.querySelectorAll('.nav-btn').forEach(b=>b.addEventListener('click',()=>switchView(b.dataset.view)));
-document.getElementById('menu-toggle').addEventListener('click',()=>document.getElementById('sidebar').classList.toggle('open'));
+document.getElementById('menu-toggle').addEventListener('click',()=>setSidebarOpen(!document.getElementById('sidebar').classList.contains('open')));
+document.getElementById('sidebar-mask').addEventListener('click',()=>setSidebarOpen(false));
 document.getElementById('risk-toggle').addEventListener('click',e=>{ const b=e.target.closest('.seg-btn'); if(!b)return; document.querySelectorAll('#risk-toggle .seg-btn').forEach(x=>x.classList.remove('active')); b.classList.add('active'); riskMode=b.dataset.mode; drawRisksTable(); });
-document.getElementById('bp-pinmu').addEventListener('change',()=>window.calcQuote());
+document.getElementById('bp-ptype').addEventListener('change',()=>window.calcQuote());
 document.getElementById('bp-budget').addEventListener('input',()=>window.calcQuote());
+document.getElementById('bp-q').addEventListener('input',drawPricingBench);
+['comp-q','comp-type'].forEach(id=>document.getElementById(id).addEventListener(id==='comp-q'?'input':'change',drawCompTable));
+['bpref-q','bpref-sticky'].forEach(id=>document.getElementById(id).addEventListener(id==='bpref-q'?'input':'change',drawBprefTable));
 document.getElementById('winner-toggle').addEventListener('click',e=>{ const b=e.target.closest('.seg-btn'); if(!b)return; document.querySelectorAll('#winner-toggle .seg-btn').forEach(x=>x.classList.remove('active')); b.classList.add('active'); winMode=b.dataset.mode; drawWinners(); });
-['r-watch','r-type','r-win'].forEach(id=>document.getElementById(id).addEventListener(id==='r-watch'?'input':'change',drawRadar));
+['r-watch','r-q','r-type','r-win','r-match'].forEach(id=>document.getElementById(id).addEventListener((id==='r-watch'||id==='r-q')?'input':'change',drawRadar));
+['rb-q','rb-sec'].forEach(id=>document.getElementById(id).addEventListener(id==='rb-q'?'input':'change',drawRebid));
+['ss-q','ss-sec'].forEach(id=>document.getElementById(id).addEventListener(id==='ss-q'?'input':'change',drawSingleTable));
+['pq-q','pq-sec'].forEach(id=>document.getElementById(id).addEventListener(id==='pq-q'?'input':'change',drawPrequal));
+['risk-q','risk-sec'].forEach(id=>document.getElementById(id).addEventListener(id==='risk-q'?'input':'change',drawRisksTable));
+['org-fail-q','org-agent-q'].forEach(id=>document.getElementById(id).addEventListener('input',drawOrgsTables));
+['exp-q','exp-sort'].forEach(id=>document.getElementById(id).addEventListener(id==='exp-q'?'input':'change',drawExpertsTable));
 ['l-q','l-st','l-pt'].forEach(id=>document.getElementById(id).addEventListener(id==='l-q'?'input':'change',drawLifecycle));
 ['f-q','f-it'].forEach(id=>document.getElementById(id).addEventListener(id==='f-q'?'input':'change',()=>{ledgerPage=1;drawLedger();}));
 document.getElementById('theme-toggle').addEventListener('click',()=>{ const nx=isDark()?'light':'dark'; document.documentElement.setAttribute('data-theme',nx); document.getElementById('theme-toggle').textContent=nx==='dark'?'☀️ 浅色模式':'🌙 深色模式'; Object.keys(rendered).forEach(k=>delete rendered[k]); switchView(document.querySelector('.nav-btn.active').dataset.view); });

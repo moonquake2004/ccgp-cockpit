@@ -400,6 +400,105 @@ def build_payload() -> dict:
         })
     lifecycle.sort(key=lambda x: (-x["stages"], -x["notice_count"], "" if not x["last_date"] else "".join(chr(255 - ord(c)) for c in x["last_date"])))
 
+    # Discount quartiles by ptype (matching zycg view-bidding)
+    def pct_val(vals, q):
+        if not vals:
+            return None
+        s = sorted(vals)
+        idx = (len(s) - 1) * q
+        lo = int(idx)
+        hi = min(lo + 1, len(s) - 1)
+        return round(s[lo] + (s[hi] - s[lo]) * (idx - lo), 2)
+
+    disc_by_type = defaultdict(list)
+    code_disc = {}
+    for p in lifecycle:
+        if p["budget"] and p["win"] and p["budget"] > 0 and 0.30 <= p["win"] / p["budget"] <= 1.05:
+            d = round(p["win"] / p["budget"] * 100, 2)
+            disc_by_type[p["ptype"]].append(d)
+            disc_by_type["全部"].append(d)
+            code_disc[p["code"]] = d
+    discount_stats = {}
+    for tp in ("货物类", "服务类", "工程类", "全部"):
+        vals = disc_by_type.get(tp, [])
+        discount_stats[tp] = {
+            "n": len(vals),
+            "p25": pct_val(vals, 0.25),
+            "med": pct_val(vals, 0.50),
+            "p75": pct_val(vals, 0.75),
+            "avg": round(sum(vals) / len(vals), 2) if vals else None,
+        }
+
+    # Competitor profiles (top 300 by win count and total amount)
+    comp_raw = defaultdict(lambda: {"types": Counter(), "count": 0, "total_wan": 0.0, "discs": []})
+    for r in rows:
+        w = (r.get("winner") or "").strip()
+        if not w or r["category"] not in ("中标公告", "成交公告"):
+            continue
+        cr = comp_raw[w]
+        cr["types"][r["top_type"]] += 1
+        cr["count"] += 1
+        if r.get("win_wan") and r["win_wan"] > 0:
+            cr["total_wan"] += r["win_wan"]
+        cd = code_disc.get((r.get("project_code") or "").strip())
+        if cd is not None:
+            cr["discs"].append(cd)
+        elif r.get("budget_wan") and r.get("win_wan") and r["budget_wan"] > 0 and 0.30 <= r["win_wan"] / r["budget_wan"] <= 1.05:
+            cr["discs"].append(round(r["win_wan"] / r["budget_wan"] * 100, 2))
+    competitors = sorted([
+        {
+            "name": w,
+            "main_type": v["types"].most_common(1)[0][0] if v["types"] else "其他",
+            "count": v["count"],
+            "total_wan": round(v["total_wan"], 2),
+            "avg_disc": round(sum(v["discs"]) / len(v["discs"]), 1) if v["discs"] else None,
+        }
+        for w, v in comp_raw.items()
+    ], key=lambda x: (-x["count"], -x["total_wan"]))[:300]
+
+    # Buyer preferences & stickiness (projects >= 2)
+    bpref_raw = defaultdict(lambda: {"proj": 0, "win": 0, "term": 0, "cycles": [], "discs": [], "winners": Counter()})
+    for p in lifecycle:
+        b = (p.get("buyer") or "").strip()
+        if not b:
+            continue
+        bp = bpref_raw[b]
+        bp["proj"] += 1
+        if p["status"] == "已中标":
+            bp["win"] += 1
+        elif p["status"] == "已终止":
+            bp["term"] += 1
+        if p["winner"]:
+            bp["winners"][p["winner"]] += 1
+        if p["code"] in code_disc:
+            bp["discs"].append(code_disc[p["code"]])
+        bid_dates = [ev["date"] for ev in p["events"] if ev["cat"] in ("公开招标", "询价公告", "竞争性谈判", "资格预审") and ev.get("date")]
+        win_dates = [ev["date"] for ev in p["events"] if ev["cat"] in ("中标公告", "成交公告") and ev.get("date")]
+        if bid_dates and win_dates:
+            try:
+                d1 = datetime.strptime(bid_dates[0][:10], "%Y-%m-%d")
+                d2 = datetime.strptime(win_dates[-1][:10], "%Y-%m-%d")
+                diff = (d2 - d1).days
+                if 0 <= diff <= 180:
+                    bp["cycles"].append(diff)
+            except Exception:
+                pass
+    buyer_prefs = sorted([
+        {
+            "name": b,
+            "proj_cnt": v["proj"],
+            "win_cnt": v["win"],
+            "term_cnt": v["term"],
+            "fail_rate": round(v["term"] / (v["win"] + v["term"]) * 100, 1) if (v["win"] + v["term"]) > 0 else 0.0,
+            "avg_cycle": round(sum(v["cycles"]) / len(v["cycles"]), 1) if v["cycles"] else None,
+            "avg_disc": round(sum(v["discs"]) / len(v["discs"]), 1) if v["discs"] else None,
+            "top_winner": v["winners"].most_common(1)[0][0] if v["winners"] else "",
+            "top_winner_cnt": v["winners"].most_common(1)[0][1] if v["winners"] else 0,
+            "conc_pct": round(v["winners"].most_common(1)[0][1] / sum(v["winners"].values()) * 100, 1) if v["winners"] else 0.0,
+        }
+        for b, v in bpref_raw.items() if v["proj"] >= 2
+    ], key=lambda x: (-x["proj_cnt"], -x["conc_pct"]))[:300]
+
     ledger = [
         {
             "id": r["doc_id"], "cat": r["category"], "title": r["title"], "date": r["publish_date"],
@@ -484,6 +583,9 @@ def build_payload() -> dict:
         "risks": risks,
         "top_fail_buyers": top_fail_buyers,
         "pricing_bench": pricing_bench,
+        "discount_stats": discount_stats,
+        "competitors": competitors,
+        "buyer_prefs": buyer_prefs,
         "sectors": sectors,
         "rebids": rebids,
         "single_source": single_source,
