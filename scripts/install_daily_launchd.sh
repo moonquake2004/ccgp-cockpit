@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-PROJECT_DIR="/Users/waterfly/gemini工作区/ccgp"
+PROJECT_DIR="/Users/waterfly/DoubaoWork/chats/2026-12-30/new-chat-1/ccgp"
 PLIST_PATH="$HOME/Library/LaunchAgents/com.waterfly.ccgp.daily.plist"
 PY_BIN="$(command -v python3)"
 
