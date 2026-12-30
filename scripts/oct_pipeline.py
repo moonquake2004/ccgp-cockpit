@@ -1,6 +1,10 @@
 #!/usr/bin/env python3
-"""End-to-end Oct 2026 CCGP backfill pipeline: list -> details -> DB -> cockpit -> commit/push."""
+"""End-to-end CCGP backfill pipeline: list -> details -> DB -> cockpit -> commit/push.
 
+Defaults to the Oct 2026 range; pass --start/--end/--label for other months.
+"""
+
+import argparse
 import shutil
 import sqlite3
 import subprocess
@@ -51,10 +55,20 @@ def total_count() -> int:
 
 
 def main():
-    py = sys.executable
-    log("===== Oct backfill pipeline start =====")
+    global LOG
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--start", default="2026:10:01")
+    ap.add_argument("--end", default="2026:10:29")
+    ap.add_argument("--label", default="Oct")
+    ap.add_argument("--log", default=str(DATA / "oct_pipeline.log"))
+    ap.add_argument("--done-file", default=str(DATA / "oct_pipeline.done"))
+    args = ap.parse_args()
+    LOG = Path(args.log)
 
-    rc = run("backfill_range", [py, str(SCRIPTS / "backfill_range.py"), "--start", "2026:10:01", "--end", "2026:10:29", "--sleep", "10"])
+    py = sys.executable
+    log(f"===== {args.label} backfill pipeline start =====")
+
+    rc = run("backfill_range", [py, str(SCRIPTS / "backfill_range.py"), "--start", args.start, "--end", args.end, "--sleep", "10"])
     if rc != 0:
         log("[ERR] backfill_range failed; abort")
         sys.exit(1)
@@ -86,7 +100,7 @@ def main():
                     "scripts/backfill_range.py", "scripts/download_missing.py", "scripts/oct_pipeline.py"], cwd=str(ROOT))
     staged = subprocess.run(["git", "diff", "--cached", "--quiet"], cwd=str(ROOT)).returncode
     if staged != 0:
-        msg = f"chore: complete Oct 2026 CCGP backfill ({total} total)"
+        msg = f"chore: complete {args.label} 2026 CCGP backfill ({total} total)"
         r = subprocess.run(["git", "-c", "user.name=waterfly",
                             "-c", "user.email=waterfly@waterflydeMacBook-Air-2.local",
                             "commit", "-m", msg], cwd=str(ROOT))
@@ -110,8 +124,8 @@ def main():
         log("[ERR] git push failed after retries")
         sys.exit(1)
 
-    (DATA / "oct_pipeline.done").write_text(datetime.now().isoformat(timespec="seconds"), encoding="utf-8")
-    log("===== Oct backfill pipeline complete =====")
+    Path(args.done_file).write_text(datetime.now().isoformat(timespec="seconds"), encoding="utf-8")
+    log(f"===== {args.label} backfill pipeline complete =====")
 
 
 if __name__ == "__main__":
