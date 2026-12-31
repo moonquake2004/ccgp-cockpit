@@ -4,3 +4,6 @@ data/*.log
 __pycache__/
 .DS_Store
 *.tmp
+data/*.done
+data/backfill_range_state.json
+data/backfill_range.out
