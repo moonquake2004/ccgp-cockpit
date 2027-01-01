@@ -203,8 +203,11 @@
       <button class="nav-btn active" data-view="overview">📊 总览看板<span class="nav-pill">Home</span></button>
       <button class="nav-btn" data-view="radar">📡 招标与商机雷达<span class="nav-pill" id="pill-radar"></span></button>
       <button class="nav-btn" data-view="pricing">🧮 智能报价与对手<span class="nav-pill">Bid</span></button>
+      <button class="nav-btn" data-view="savings">💰 预算节约率分析<span class="nav-pill" id="pill-savings"></span></button>
+      <button class="nav-btn" data-view="thresholds">🎫 投标门槛体检<span class="nav-pill" id="pill-thresh"></span></button>
       <button class="nav-btn" data-view="risks">⚠️ 废标避坑与预警<span class="nav-pill" id="pill-risks"></span></button>
       <button class="nav-btn" data-view="orgs">🏛 采购人 · 中标 · 废标<span class="nav-pill">Top</span></button>
+      <button class="nav-btn" data-view="agencyrank">🧾 代理机构红黑榜<span class="nav-pill" id="pill-agents"></span></button>
       <button class="nav-btn" data-view="sectors">🏢 单位板块分层<span class="nav-pill" id="pill-sectors"></span></button>
       <button class="nav-btn" data-view="rebid">🎯 二次招标捡漏<span class="nav-pill" id="pill-rebid"></span></button>
       <button class="nav-btn" data-view="single">🔒 单一来源透视<span class="nav-pill" id="pill-single"></span></button>
@@ -343,6 +346,69 @@
       </div>
     </section>
 
+    <section class="view" id="view-savings">
+      <div class="kpi-grid" id="kpi-savings"></div>
+      <div class="grid-2">
+        <div class="card"><div class="card-head"><div><div class="card-title">预算→中标节约率分布</div><div class="card-sub">按项目编号对齐招标预算与中标/成交金额；节约率 =（预算 − 中标）÷ 预算</div></div></div><div class="chart-box" id="chart-sv-hist"></div></div>
+        <div class="card"><div class="card-head"><div><div class="card-title">货物 / 服务 / 工程 节约率分位</div><div class="card-sub">P25 / 中位 / P75 对比，判断不同类型报价空间</div></div></div><div class="chart-box" id="chart-sv-type"></div></div>
+      </div>
+      <div class="card">
+        <div class="card-head"><div><div class="card-title">品目级节约率基准（样本 ≥ 5）</div><div class="card-sub">按官方三级品目给出报价参考区间</div></div><button class="icon-btn" onclick="exportSavingsCSV()">⬇ 导出 CSV</button></div>
+        <div class="filters">
+          <input type="text" id="sv-pinmu-q" placeholder="搜索品目名称...">
+          <span id="sv-pinmu-cnt" style="font-size:12px;color:var(--text-muted)"></span>
+        </div>
+        <div class="table-wrap"><table class="resp-table" id="tbl-sv-pinmu"></table></div>
+      </div>
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-head"><div><div class="card-title">采购人节约率榜（样本 ≥ 5）</div><div class="card-sub">识别预算把控松紧与砍价空间</div></div></div>
+          <div class="filters"><input type="text" id="sv-buyer-q" placeholder="搜索采购人..."></div>
+          <div class="table-wrap"><table class="resp-table" id="tbl-sv-buyer"></table></div>
+        </div>
+        <div class="card">
+          <div class="card-head"><div><div class="card-title">代理机构节约率榜（样本 ≥ 8）</div><div class="card-sub">加权节约率 =（预算合计 − 中标合计）÷ 预算合计</div></div></div>
+          <div class="filters"><input type="text" id="sv-agent-q" placeholder="搜索代理机构..."></div>
+          <div class="table-wrap"><table class="resp-table" id="tbl-sv-agent"></table></div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-head"><div><div class="card-title">高节约额项目榜 Top 30</div><div class="card-sub">按“预算 − 中标”绝对节约金额排序，适合对标大额预算项目</div></div></div>
+        <div class="table-wrap"><table class="resp-table" id="tbl-sv-top"></table></div>
+      </div>
+    </section>
+
+    <section class="view" id="view-thresholds">
+      <div class="kpi-grid" id="kpi-thresh"></div>
+      <div class="grid-2">
+        <div class="card"><div class="card-head"><div><div class="card-title">四大板块门槛比例对比</div><div class="card-sub">专门面向中小企业 / 接受联合体 / 非空特定资格要求 占比</div></div></div><div class="chart-box" id="chart-th-sec"></div></div>
+        <div class="card"><div class="card-head"><div><div class="card-title">公告量 Top 12 品目的中小企业预留比例</div><div class="card-sub">品目公告数越多竞争越充分，中小企业政策可投性越高</div></div></div><div class="chart-box tall" id="chart-th-pinmu"></div></div>
+      </div>
+      <div class="card">
+        <div class="card-head"><div><div class="card-title">招标公告门槛明细（全文规则识别）</div><div class="card-sub">仅覆盖公开招标 / 询价 / 竞争性谈判 / 资格预审；结果为规则初筛，最终以招标文件为准</div></div><button class="icon-btn" onclick="exportThresholdCSV()">⬇ 导出 CSV</button></div>
+        <div class="filters">
+          <input type="text" id="th-q" placeholder="搜索项目名称 / 采购单位 / 品目 / 编号...">
+          <select id="th-sec"><option value="">全部板块</option><option value="部委/机关/其他">部委/机关</option><option value="高校">高校</option><option value="科研院所">科研院所</option><option value="医院">医院</option></select>
+          <select id="th-cond">
+            <option value="">全部门槛</option>
+            <option value="sme">专门面向中小企业</option>
+            <option value="joint">接受联合体</option>
+            <option value="imp">接受进口产品</option>
+            <option value="impno">明确不接受进口</option>
+            <option value="spec">有特定资格要求</option>
+            <option value="credit">查信用记录</option>
+          </select>
+          <span id="th-cnt" style="font-size:12px;color:var(--text-muted)"></span>
+        </div>
+        <div class="table-wrap"><table class="resp-table" id="tbl-thresh"></table></div>
+      </div>
+      <div class="card">
+        <div class="card-head"><div><div class="card-title">品目门槛画像（样本 ≥ 15）</div><div class="card-sub">帮助判断进入某品目的资质门槛高低</div></div></div>
+        <div class="filters"><input type="text" id="th-pm-q" placeholder="搜索品目..."></div>
+        <div class="table-wrap"><table class="resp-table" id="tbl-th-pinmu"></table></div>
+      </div>
+    </section>
+
     <section class="view" id="view-risks">
       <div class="kpi-grid" id="kpi-risks"></div>
       <div class="card">
@@ -453,6 +519,30 @@
       </div>
     </section>
 
+    <section class="view" id="view-agencyrank">
+      <div class="kpi-grid" id="kpi-agents"></div>
+      <div class="grid-2">
+        <div class="card"><div class="card-head"><div><div class="card-title">Top 12 代理机构中标金额</div><div class="card-sub">按项目编号聚合中标/成交金额</div></div></div><div class="chart-box tall" id="chart-ag-amt"></div></div>
+        <div class="card"><div class="card-head"><div><div class="card-title">高废标/终止率代理（≥ 50 个项目）</div><div class="card-sub">废标率 = 废标终止项目 ÷（中标项目 + 废标终止项目）</div></div></div><div class="chart-box tall" id="chart-ag-fail"></div></div>
+      </div>
+      <div class="card">
+        <div class="card-head"><div><div class="card-title">代理机构红黑榜（项目数 ≥ 3，取前 100）</div><div class="card-sub">综合项目量、中标金额、节约率、代理费率、废标率、更正率、平均周期</div></div><button class="icon-btn" onclick="exportAgencyCSV()">⬇ 导出 CSV</button></div>
+        <div class="filters">
+          <input type="text" id="ag-q" placeholder="搜索代理机构名称...">
+          <select id="ag-sort">
+            <option value="proj">按项目数排序</option>
+            <option value="win_total">按中标金额排序</option>
+            <option value="fail_rate">按废标率排序</option>
+            <option value="corr_rate">按更正率排序</option>
+            <option value="avg_fee_rate">按平均代理费率排序</option>
+            <option value="med_saving">按中位节约率排序</option>
+          </select>
+          <span id="ag-cnt" style="font-size:12px;color:var(--text-muted)"></span>
+        </div>
+        <div class="table-wrap"><table class="resp-table" id="tbl-ag-board"></table></div>
+      </div>
+    </section>
+
     <section class="view" id="view-experts">
       <div class="card">
         <div class="card-head"><div><div class="card-title">评审专家关系网络图谱（三列结构视图）</div><div class="card-sub">左：采购单位 · 中：核心专家（含右侧搭档弧线） · 右：信息化中标人；点击专家查看档案</div></div></div>
@@ -505,6 +595,9 @@ const viewTitles = {
   overview: ['总览看板', '聚焦在京中央部委、高校及科研院所政府采购招投标全景'],
   radar: ['招标与商机雷达', '汇总公开招标、询价、竞争性谈判与资格预审 4 大渠道商机'],
   pricing: ['智能报价与对手', '基于官方三级品目历史中标基准辅助报价并锁定头号对手'],
+  savings: ['预算节约率分析', '用项目编号把招标预算与中标价对齐，给出品目、采购人、代理机构的节约率基准'],
+  thresholds: ['投标门槛体检', '从招标公告全文识别中小企业预留、联合体、进口、特定资格与信用记录等关键门槛'],
+  agencyrank: ['代理机构红黑榜', '综合项目量、中标金额、代理费率、废标率与更正率评估代理机构'],
   risks: ['废标避坑与预警', '汇总废标、终止、流标、更正、延期与变更项目'],
   sectors: ['单位板块分层', '对比部委机关、高校、科研院所与医院四大采购群体'],
   rebid: ['二次招标捡漏', '识别曾流标或再次招标的在京中央低竞争商机'],
@@ -532,6 +625,9 @@ setPill('pill-prequal', DATA.meta.prequal_count);
 setPill('pill-lc', DATA.lifecycle.length);
 setPill('pill-exp', DATA.meta.expert_total);
 setPill('pill-total', DATA.meta.total);
+if (DATA.savings) setPill('pill-savings', DATA.savings.kpi.n);
+if (DATA.thresholds) setPill('pill-thresh', DATA.thresholds.kpi.n);
+if (DATA.agency_board) setPill('pill-agents', DATA.agency_board.length);
 document.addEventListener('pointermove', e => {
   const c = e.target.closest('.card,.kpi-card'); if (!c) return;
   const r = c.getBoundingClientRect(); c.style.setProperty('--mx', (e.clientX-r.left)+'px'); c.style.setProperty('--my', (e.clientY-r.top)+'px');
@@ -968,6 +1064,184 @@ function downloadCSV(fn,hd,rows){ const q=v=>`"${String(v==null?'':v).replace(/"
 window.exportRadarCSV=()=>downloadCSV(`CCGP北京招标雷达_${DATA.meta.today}.csv`,['编号','项目名称','品目','采购单位','代理机构','预算(万)','开标时间','链接'],DATA.radar.map(r=>[r.code,r.title,r.pinmu,r.buyer,r.agent,r.budget,r.open,r.url]));
 window.exportLedgerCSV=()=>downloadCSV(`CCGP北京全量公告_${DATA.meta.today}.csv`,['栏目','日期','编号','项目名称','品目','采购单位','中标人','金额(万)','代理费(万)','链接'],getFilteredLedger().map(r=>[r.cat,r.date,r.code,r.title,r.pinmu,r.buyer,r.winner,r.win??r.budget,r.fee,r.url]));
 
+// ================= 新栏目 ①：预算节约率分析 =================
+function drawSavings(){
+  const s = DATA.savings, k = s.kpi;
+  document.getElementById('kpi-savings').innerHTML = [
+    ['可配对项目', k.n.toLocaleString() + ' 个', '同项目编号对齐预算与中标', ''],
+    ['中位节约率', k.med + '%', `P25 ${k.p25}% · P75 ${k.p75}%`, 'amt-hl'],
+    ['累计节约资金', fmtWan(k.total_saved), `覆盖预算 ${fmtWan(k.total_budget)}`, ''],
+    ['零节约占比', k.zero_share + '%', '节约率 ≤ 0.5%，几乎按预算成交', ''],
+    ['高节约占比', k.high_share + '%', '节约率 ≥ 20%，竞争充分', ''],
+  ].map(([a,b,c,cls])=>`<div class="kpi-card"><div class="kpi-label">${a}</div><div class="kpi-val ${cls}">${b}</div><div class="kpi-sub">${c}</div></div>`).join('');
+  renderChart('chart-sv-hist', c=>{
+    c.interval().data(s.hist).encode('x','bucket').encode('y','count').style('fill',PALETTE[0])
+      .axis('x',{title:'节约率区间'}).axis('y',{title:'项目数'})
+      .label({text:'count',position:'top',textBaseline:'bottom',dy:-4,fontSize:10.5})
+      .tooltip({title:'bucket',items:[{field:'count',name:'项目数'}]});
+  });
+  renderChart('chart-sv-type', c=>{
+    const rows=[];
+    s.by_type.forEach(t=>{ rows.push({type:t.name, v:t.p25, kind:'P25'}); rows.push({type:t.name, v:t.med, kind:'中位'}); rows.push({type:t.name, v:t.p75, kind:'P75'}); });
+    c.interval().data(rows).encode('x','type').encode('y','v').encode('color','kind').transform({type:'dodgeX'})
+      .scale('color',{range:[PALETTE[2],PALETTE[0],PALETTE[1]]})
+      .axis('x',{title:false}).axis('y',{title:'节约率（%）'})
+      .tooltip({title:'type',items:[{field:'v',name:'节约率',valueFormatter:v=>v+'%'}]});
+  });
+  drawSavingsPinmu(); drawSavingsBuyer(); drawSavingsAgent(); drawSavingsTop();
+}
+function getSvPinmu(){ const q=(document.getElementById('sv-pinmu-q')?.value||'').trim().toLowerCase(); return DATA.savings.by_pinmu.filter(p=>!q||p.name.toLowerCase().includes(q)); }
+function drawSavingsPinmu(){
+  const rows=getSvPinmu(); const el=document.getElementById('sv-pinmu-cnt'); if(el) el.textContent=`共 ${rows.length} 个品目`;
+  document.getElementById('tbl-sv-pinmu').innerHTML=`<thead><tr><th>品目</th><th style="text-align:right">项目数</th><th style="text-align:right">中位节约率</th><th style="text-align:right">P25 ~ P75</th><th style="text-align:right">加权节约率</th><th style="text-align:right">累计节约额</th></tr></thead><tbody>`+
+    rows.map(p=>`<tr><td data-label="品目" class="nw"><span class="badge b-bid">${esc(p.name)}</span></td><td data-label="项目数" class="nw" style="text-align:right">${p.n}</td><td data-label="中位节约率" class="amt-hl nw" style="text-align:right">${p.med!=null?p.med+'%':'—'}</td><td data-label="P25~P75" class="nw" style="text-align:right">${p.p25!=null?p.p25+'% ~ '+p.p75+'%':'—'}</td><td data-label="加权节约率" class="nw" style="text-align:right">${p.weighted_rate}%</td><td data-label="累计节约额" class="amt-hl nw" style="text-align:right">${fmtWan(p.saved_wan)}</td></tr>`).join('')+`</tbody>`;
+}
+function getSvBuyer(){ const q=(document.getElementById('sv-buyer-q')?.value||'').trim().toLowerCase(); return DATA.savings.by_buyer.filter(b=>!q||b.name.toLowerCase().includes(q)); }
+function drawSavingsBuyer(){
+  const rows=getSvBuyer().slice(0,20);
+  document.getElementById('tbl-sv-buyer').innerHTML=`<thead><tr><th>采购人</th><th style="text-align:right">项目</th><th style="text-align:right">中位节约率</th><th style="text-align:right">加权节约率</th><th style="text-align:right">累计节约额</th></tr></thead><tbody>`+
+    rows.map(b=>`<tr><td data-label="采购人" class="full-row">${esc(b.name)}</td><td data-label="项目数" class="nw" style="text-align:right">${b.n}</td><td data-label="中位节约率" class="amt-hl nw" style="text-align:right">${b.med!=null?b.med+'%':'—'}</td><td data-label="加权节约率" class="nw" style="text-align:right">${b.weighted_rate}%</td><td data-label="累计节约额" class="amt-hl nw" style="text-align:right">${fmtWan(b.saved_wan)}</td></tr>`).join('')+`</tbody>`;
+}
+function getSvAgent(){ const q=(document.getElementById('sv-agent-q')?.value||'').trim().toLowerCase(); return DATA.savings.by_agent.filter(a=>!q||a.name.toLowerCase().includes(q)); }
+function drawSavingsAgent(){
+  const rows=getSvAgent().slice(0,20);
+  document.getElementById('tbl-sv-agent').innerHTML=`<thead><tr><th>代理机构</th><th style="text-align:right">项目</th><th style="text-align:right">中位节约率</th><th style="text-align:right">加权节约率</th><th style="text-align:right">累计节约额</th></tr></thead><tbody>`+
+    rows.map(a=>`<tr><td data-label="代理机构" class="full-row">${esc(a.name)}</td><td data-label="项目数" class="nw" style="text-align:right">${a.n}</td><td data-label="中位节约率" class="amt-hl nw" style="text-align:right">${a.med!=null?a.med+'%':'—'}</td><td data-label="加权节约率" class="nw" style="text-align:right">${a.weighted_rate}%</td><td data-label="累计节约额" class="amt-hl nw" style="text-align:right">${fmtWan(a.saved_wan)}</td></tr>`).join('')+`</tbody>`;
+}
+function drawSavingsTop(){
+  document.getElementById('tbl-sv-top').innerHTML=`<thead><tr><th>中标日期</th><th>项目名称</th><th>采购人</th><th>中标供应商</th><th style="text-align:right">预算(万)</th><th style="text-align:right">中标(万)</th><th style="text-align:right">节约率</th><th style="text-align:right">节约额(万)</th></tr></thead><tbody>`+
+    DATA.savings.top_rows.map(r=>`<tr>
+      <td data-label="日期" class="nw">${esc(r.date)}</td>
+      <td data-label="项目名称" class="full-row"><a class="link-title" href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.title)}</a></td>
+      <td data-label="采购人">${esc(r.buyer||'—')}</td>
+      <td data-label="中标供应商">${r.winner?`<span class="winner-hl">${esc(r.winner)}</span>`:'—'}</td>
+      <td data-label="预算" class="amt-hl nw" style="text-align:right">${fmtWan(r.budget)}</td>
+      <td data-label="中标" class="amt-hl nw" style="text-align:right">${fmtWan(r.win)}</td>
+      <td data-label="节约率" class="nw" style="text-align:right">${r.rate}%</td>
+      <td data-label="节约额" class="amt-hl nw" style="text-align:right">${fmtWan(r.saved)}</td>
+    </tr>`).join('')+`</tbody>`;
+}
+
+// ================= 新栏目 ②：投标门槛体检 =================
+const TH_FLAG_DEFS = [['sme',1,'中小企业','b-win'],['joint',2,'联合体','b-bid'],['imp',4,'接受进口','b-corr'],['impno',8,'不接受进口','b-fail'],['spec',16,'特定资格','b-corr'],['credit',32,'信用记录','b-it']];
+function thBadges(f){
+  const out = TH_FLAG_DEFS.filter(x => f & x[1]).map(x => `<span class="badge ${x[3]}" style="margin:1px 2px 1px 0">${x[2]}</span>`);
+  return out.length ? out.join('') : '<span style="color:var(--text-muted)">—</span>';
+}
+function drawThresholds(){
+  const k = DATA.thresholds.kpi;
+  document.getElementById('kpi-thresh').innerHTML = [
+    ['已解析招标公告', k.n.toLocaleString() + ' 份', '公开招标/询价/竞谈/资格预审', ''],
+    ['专门面向中小企业', k.sme_pct + '%', '政策预留份额（不可面向大型企业）', 'amt-hl'],
+    ['接受联合体投标', k.joint_pct + '%', '可联合体投标', ''],
+    ['接受进口产品', k.imp_pct + '%', `另有 ${k.impno_pct}% 明确不接受`, ''],
+    ['特定资格要求', k.spec_pct + '%', '公告载明非空特定资格条款', ''],
+    ['信用记录查询', k.credit_pct + '%', '要求查询信用记录', ''],
+  ].map(([a,b,c,cls])=>`<div class="kpi-card"><div class="kpi-label">${a}</div><div class="kpi-val ${cls}">${b}</div><div class="kpi-sub">${c}</div></div>`).join('');
+  renderChart('chart-th-sec', c=>{
+    const rows=[];
+    DATA.thresholds.sectors.forEach(s=>{ rows.push({sec:s.name, v:s.sme_pct, kind:'专门面向中小企业'}); rows.push({sec:s.name, v:s.spec_pct, kind:'特定资格要求'}); rows.push({sec:s.name, v:s.joint_pct, kind:'接受联合体'}); });
+    c.interval().data(rows).encode('x','sec').encode('y','v').encode('color','kind').transform({type:'dodgeX'})
+      .scale('color',{range:[PALETTE[1],PALETTE[0],PALETTE[2]]})
+      .axis('x',{title:'板块'}).axis('y',{title:'占比（%）'})
+      .tooltip({title:'sec',items:[{field:'v',name:'占比',valueFormatter:v=>v+'%'}]});
+  });
+  const pmRows = DATA.thresholds.pinmus.slice(0,12).reverse().map(p=>({...p, label: shortName(p.name, 10)}));
+  renderChart('chart-th-pinmu', c=>{
+    c.options({paddingRight:48}); c.coordinate({transform:[{type:'transpose'}]});
+    c.interval().data(pmRows).encode('x','label').encode('y','sme_pct').style('fill',PALETTE[1])
+      .axis('x',{title:false}).axis('y',{title:'中小企业预留比例（%）'})
+      .label({text:d=>d.sme_pct+'%',textAlign:'start',dx:6,fontSize:11})
+      .tooltip({title:'name',items:[{field:'sme_pct',name:'中小企业',valueFormatter:v=>v+'%'},{field:'joint_pct',name:'联合体',valueFormatter:v=>v+'%'},{field:'spec_pct',name:'特定资格',valueFormatter:v=>v+'%'},{field:'n',name:'公告数'}]});
+  });
+  drawThresholdTable(); drawThPinmuTable();
+}
+function getFilteredThresh(){
+  const q=(document.getElementById('th-q')?.value||'').trim().toLowerCase();
+  const sec=document.getElementById('th-sec')?.value||'';
+  const cond=document.getElementById('th-cond')?.value||'';
+  return DATA.thresholds.rows.filter(r=>{
+    if(sec && r.s!==sec) return false;
+    if(cond){ const bit = (TH_FLAG_DEFS.find(x=>x[0]===cond)||[0,0])[1]; if(!(r.f & bit)) return false; }
+    if(q && !`${r.t} ${r.b} ${r.p} ${r.c}`.toLowerCase().includes(q)) return false;
+    return true;
+  });
+}
+function drawThresholdTable(){
+  const rows=getFilteredThresh();
+  const el=document.getElementById('th-cnt'); if(el) el.textContent=`共 ${rows.length} 条${rows.length>150?'（显示前 150 条）':''}`;
+  document.getElementById('tbl-thresh').innerHTML=`<thead><tr><th>日期</th><th>板块</th><th>项目名称</th><th>采购单位</th><th style="text-align:right">预算(万)</th><th>识别到的门槛条件</th></tr></thead><tbody>`+
+    rows.slice(0,150).map(r=>`<tr>
+      <td data-label="日期" class="nw">${esc(r.d)}</td>
+      <td data-label="板块" class="nw">${esc(r.s)}</td>
+      <td data-label="项目名称" class="full-row"><a class="link-title" href="${esc(r.u)}" target="_blank" rel="noopener">${esc(r.t)}</a></td>
+      <td data-label="采购单位">${esc(r.b||'—')}</td>
+      <td data-label="预算" class="amt-hl nw" style="text-align:right">${fmtWan(r.a)}</td>
+      <td data-label="门槛" class="full-row">${thBadges(r.f)}</td>
+    </tr>`).join('')+`</tbody>`;
+}
+function drawThPinmuTable(){
+  const q=(document.getElementById('th-pm-q')?.value||'').trim().toLowerCase();
+  const rows=DATA.thresholds.pinmus.filter(p=>!q||p.name.toLowerCase().includes(q));
+  document.getElementById('tbl-th-pinmu').innerHTML=`<thead><tr><th>品目</th><th style="text-align:right">公告数</th><th style="text-align:right">中小企业</th><th style="text-align:right">特定资格</th><th style="text-align:right">接受联合体</th><th style="text-align:right">接受进口</th></tr></thead><tbody>`+
+    rows.map(p=>`<tr><td data-label="品目" class="nw"><span class="badge b-bid">${esc(p.name)}</span></td><td data-label="公告数" class="nw" style="text-align:right">${p.n}</td><td data-label="中小企业" class="nw" style="text-align:right">${p.sme_pct}%</td><td data-label="特定资格" class="nw" style="text-align:right">${p.spec_pct}%</td><td data-label="联合体" class="nw" style="text-align:right">${p.joint_pct}%</td><td data-label="进口" class="nw" style="text-align:right">${p.imp_pct}%</td></tr>`).join('')+`</tbody>`;
+}
+
+// ================= 新栏目 ③：代理机构红黑榜 =================
+function drawAgencyRank(){
+  const k = DATA.agency_kpi;
+  document.getElementById('kpi-agents').innerHTML = [
+    ['活跃代理机构', k.count + ' 家', '项目数 ≥ 3，取前 100 家', ''],
+    ['Top10 中标额集中度', k.top10_share + '%', '前 10 家代理机构中标金额占比', 'amt-hl'],
+    ['整体废标/终止率', k.fail_rate + '%', '废标终止 ÷（中标 + 废标终止）', ''],
+    ['平均代理费率', k.fee_rate + '%', '代理费 ÷ 中标金额', ''],
+    ['累计代理费', fmtWan(k.fee_total), '前 100 家代理机构合计', ''],
+  ].map(([a,b,c,cls])=>`<div class="kpi-card"><div class="kpi-label">${a}</div><div class="kpi-val ${cls}">${b}</div><div class="kpi-sub">${c}</div></div>`).join('');
+  const topAmt=[...DATA.agency_board].sort((a,b)=>b.win_total-a.win_total).slice(0,12).reverse().map(a=>({...a, label:shortName(a.name,13)}));
+  renderChart('chart-ag-amt', c=>{
+    c.options({paddingRight:74}); c.coordinate({transform:[{type:'transpose'}]});
+    c.interval().data(topAmt).encode('x','label').encode('y','win_total').style('fill',PALETTE[0])
+      .axis('x',{title:false}).axis('y',{title:'中标金额（万元）'})
+      .label({text:d=>fmtWan(d.win_total),textAlign:'start',dx:6,fontSize:11})
+      .tooltip({title:'name',items:[{field:'win_total',name:'中标金额',valueFormatter:v=>fmtWan(v)},{field:'proj',name:'项目数'},{field:'win_cnt',name:'中标项目'}]});
+  });
+  const failTop=DATA.agency_board.filter(a=>a.proj>=50).sort((a,b)=>b.fail_rate-a.fail_rate).slice(0,10).reverse().map(a=>({...a, label:shortName(a.name,13)}));
+  renderChart('chart-ag-fail', c=>{
+    c.options({paddingRight:54}); c.coordinate({transform:[{type:'transpose'}]});
+    c.interval().data(failTop).encode('x','label').encode('y','fail_rate').style('fill',PALETTE[3])
+      .axis('x',{title:false}).axis('y',{title:'废标/终止率（%）'})
+      .label({text:d=>d.fail_rate+'%',textAlign:'start',dx:6,fontSize:11})
+      .tooltip({title:'name',items:[{field:'fail_rate',name:'废标率',valueFormatter:v=>v+'%'},{field:'fail_cnt',name:'废标/终止项目'},{field:'proj',name:'项目数'}]});
+  });
+  drawAgencyTable();
+}
+function getAgencyRows(){
+  const q=(document.getElementById('ag-q')?.value||'').trim().toLowerCase();
+  const sk=document.getElementById('ag-sort')?.value||'proj';
+  return DATA.agency_board.filter(a=>!q||a.name.toLowerCase().includes(q)).sort((a,b)=>(b[sk]??-1)-(a[sk]??-1));
+}
+function drawAgencyTable(){
+  const rows=getAgencyRows();
+  const el=document.getElementById('ag-cnt'); if(el) el.textContent=`共 ${rows.length} 家`;
+  document.getElementById('tbl-ag-board').innerHTML=`<thead><tr><th>#</th><th>代理机构</th><th style="text-align:right">项目数</th><th style="text-align:right">中标项目</th><th style="text-align:right">中标总额(万)</th><th style="text-align:right">中位节约率</th><th style="text-align:right">平均代理费率</th><th style="text-align:right">累计代理费(万)</th><th style="text-align:right">废标率</th><th style="text-align:right">更正率</th><th style="text-align:right">平均周期(天)</th></tr></thead><tbody>`+
+    rows.map((a,i)=>`<tr>
+      <td data-label="排名" class="nw">${i+1}</td>
+      <td data-label="代理机构" class="full-row">${esc(a.name)}</td>
+      <td data-label="项目数" class="nw" style="text-align:right">${a.proj}</td>
+      <td data-label="中标项目" class="nw" style="text-align:right">${a.win_cnt}</td>
+      <td data-label="中标总额" class="amt-hl nw" style="text-align:right">${fmtWan(a.win_total)}</td>
+      <td data-label="中位节约率" class="nw" style="text-align:right">${a.med_saving!=null?a.med_saving+'%':'—'}</td>
+      <td data-label="平均费率" class="nw" style="text-align:right">${a.avg_fee_rate!=null?a.avg_fee_rate+'%':'—'}</td>
+      <td data-label="累计代理费" class="nw" style="text-align:right">${fmtWan(a.fee_total)}</td>
+      <td data-label="废标率" class="nw" style="text-align:right"><span class="badge ${a.fail_rate>=15?'b-fail':''}">${a.fail_rate}%</span></td>
+      <td data-label="更正率" class="nw" style="text-align:right">${a.corr_rate}%</td>
+      <td data-label="平均周期" class="nw" style="text-align:right">${a.avg_cycle!=null?a.avg_cycle:'—'}</td>
+    </tr>`).join('')+`</tbody>`;
+}
+window.exportSavingsCSV=()=>downloadCSV(`CCGP品目节约率基准_${DATA.meta.today}.csv`,['品目','项目数','中位节约率(%)','P25(%)','P75(%)','加权节约率(%)','预算合计(万)','中标合计(万)','累计节约额(万)'],getSvPinmu().map(p=>[p.name,p.n,p.med,p.p25,p.p75,p.weighted_rate,p.budget_wan,p.win_wan,p.saved_wan]));
+window.exportThresholdCSV=()=>downloadCSV(`CCGP投标门槛明细_${DATA.meta.today}.csv`,['日期','项目名称','采购单位','板块','品目','预算(万)','项目编号','中小企业','联合体','接受进口','不接受进口','特定资格','信用记录','链接'],getFilteredThresh().map(r=>[r.d,r.t,r.b,r.s,r.p,r.a,r.c,r.f&1?1:0,(r.f>>1)&1,(r.f>>2)&1,(r.f>>3)&1,(r.f>>4)&1,(r.f>>5)&1,r.u]));
+window.exportAgencyCSV=()=>downloadCSV(`CCGP代理机构红黑榜_${DATA.meta.today}.csv`,['代理机构','项目数','中标项目','中标总额(万)','中位节约率(%)','平均代理费率(%)','累计代理费(万)','废标项目','废标率(%)','更正项目','更正率(%)','平均周期(天)'],getAgencyRows().map(a=>[a.name,a.proj,a.win_cnt,a.win_total,a.med_saving,a.avg_fee_rate,a.fee_total,a.fail_cnt,a.fail_rate,a.corr_cnt,a.corr_rate,a.avg_cycle]));
+
 function setSidebarOpen(open) {
   document.getElementById('sidebar').classList.toggle('open', open);
   document.getElementById('sidebar-mask').classList.toggle('open', open);
@@ -980,7 +1254,7 @@ function switchView(n){
   document.getElementById('view-title').textContent=viewTitles[n][0];
   document.getElementById('view-desc').textContent=viewTitles[n][1];
   setSidebarOpen(false);
-  if(!rendered[n]){ rendered[n]=true; if(n==='overview')drawOverview(); else if(n==='pricing')drawPricing(); else if(n==='risks')drawRisks(); else if(n==='sectors')drawSectors(); else if(n==='rebid')drawRebid(); else if(n==='single')drawSingle(); else if(n==='prequal')drawPrequal(); else if(n==='radar')drawRadar(); else if(n==='lifecycle')drawLifecycle(); else if(n==='pinmu')drawPinmu(); else if(n==='orgs')drawOrgs(); else if(n==='experts')drawExperts(); else if(n==='ledger')drawLedger(); }
+  if(!rendered[n]){ rendered[n]=true; if(n==='overview')drawOverview(); else if(n==='pricing')drawPricing(); else if(n==='savings')drawSavings(); else if(n==='thresholds')drawThresholds(); else if(n==='risks')drawRisks(); else if(n==='sectors')drawSectors(); else if(n==='rebid')drawRebid(); else if(n==='single')drawSingle(); else if(n==='prequal')drawPrequal(); else if(n==='radar')drawRadar(); else if(n==='lifecycle')drawLifecycle(); else if(n==='pinmu')drawPinmu(); else if(n==='orgs')drawOrgs(); else if(n==='agencyrank')drawAgencyRank(); else if(n==='experts')drawExperts(); else if(n==='ledger')drawLedger(); }
 }
 document.querySelectorAll('.nav-btn').forEach(b=>b.addEventListener('click',()=>switchView(b.dataset.view)));
 document.getElementById('menu-toggle').addEventListener('click',()=>setSidebarOpen(!document.getElementById('sidebar').classList.contains('open')));
@@ -1001,6 +1275,10 @@ document.getElementById('winner-toggle').addEventListener('click',e=>{ const b=e
 ['exp-q','exp-sort'].forEach(id=>document.getElementById(id).addEventListener(id==='exp-q'?'input':'change',drawExpertsTable));
 ['l-q','l-st','l-pt'].forEach(id=>document.getElementById(id).addEventListener(id==='l-q'?'input':'change',drawLifecycle));
 ['f-q','f-it'].forEach(id=>document.getElementById(id).addEventListener(id==='f-q'?'input':'change',()=>{ledgerPage=1;drawLedger();}));
+['sv-pinmu-q','sv-buyer-q','sv-agent-q'].forEach(id=>document.getElementById(id).addEventListener('input',()=>{if(id==='sv-pinmu-q')drawSavingsPinmu();else if(id==='sv-buyer-q')drawSavingsBuyer();else drawSavingsAgent();}));
+['th-q','th-sec','th-cond'].forEach(id=>document.getElementById(id).addEventListener(id==='th-q'?'input':'change',drawThresholdTable));
+document.getElementById('th-pm-q').addEventListener('input',drawThPinmuTable);
+['ag-q','ag-sort'].forEach(id=>document.getElementById(id).addEventListener(id==='ag-q'?'input':'change',drawAgencyTable));
 document.getElementById('theme-toggle').addEventListener('click',()=>{ const nx=isDark()?'light':'dark'; document.documentElement.setAttribute('data-theme',nx); document.getElementById('theme-toggle').textContent=nx==='dark'?'☀️ 浅色模式':'🌙 深色模式'; Object.keys(rendered).forEach(k=>delete rendered[k]); switchView(document.querySelector('.nav-btn.active').dataset.view); });
 switchView('overview');
 </script>

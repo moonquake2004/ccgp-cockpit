@@ -7,6 +7,7 @@ import sqlite3
 import sys
 from collections import Counter, defaultdict
 from datetime import datetime
+from html import unescape
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -499,6 +500,336 @@ def build_payload() -> dict:
         for b, v in bpref_raw.items() if v["proj"] >= 2
     ], key=lambda x: (-x["proj_cnt"], -x["conc_pct"]))[:300]
 
+    # ============================================================
+    # New view 1: 预算 -> 中标 节约率分析 (project-level linkage)
+    # ============================================================
+    TENDER_CATS = ("公开招标", "询价公告", "竞争性谈判", "资格预审")
+
+    def _stat_block(vals):
+        return {
+            "n": len(vals),
+            "med": pct_val(vals, 0.50),
+            "p25": pct_val(vals, 0.25),
+            "p75": pct_val(vals, 0.75),
+            "avg": round(sum(vals) / len(vals), 2) if vals else None,
+        }
+
+    code_agg = {}
+    for r in rows:
+        code = (r.get("project_code") or "").strip()
+        if not code:
+            continue
+        ca = code_agg.get(code)
+        if ca is None:
+            ca = code_agg[code] = {
+                "budget": 0.0, "wins": {}, "buyer": "", "agents": Counter(),
+                "ptype": "", "pinmu": "", "title": "", "win_date": "",
+                "win_url": "", "winner": "", "fail": 0, "corr": 0,
+                "fee": 0.0, "bid_date": "",
+            }
+        d = r.get("publish_date") or ""
+        cat = r["category"]
+        if not ca["title"]:
+            ca["title"] = r.get("title") or ""
+        if cat in TENDER_CATS and (not ca["bid_date"] or d < ca["bid_date"]):
+            ca["bid_date"] = d
+        if r.get("budget_wan") and r["budget_wan"] > ca["budget"]:
+            ca["budget"] = r["budget_wan"]
+        if cat in ("中标公告", "成交公告") and r.get("win_wan") and r["win_wan"] > 0:
+            key = (r.get("winner") or "", round(r["win_wan"], 2))
+            ca["wins"][key] = r["win_wan"]
+            if not ca["win_date"] or d >= ca["win_date"]:
+                ca["win_date"] = d
+                ca["win_url"] = r["url"]
+                ca["winner"] = r.get("winner") or ""
+        if r.get("agency_fee_wan") and r["agency_fee_wan"] > ca["fee"]:
+            ca["fee"] = r["agency_fee_wan"]
+        if r.get("buyer") and not ca["buyer"]:
+            ca["buyer"] = r["buyer"]
+        if r.get("agent"):
+            ca["agents"][r["agent"]] += 1
+        if r.get("sub_pinmu") and r["sub_pinmu"] != "未分类" and (not ca["pinmu"] or ca["pinmu"] == "未分类"):
+            ca["pinmu"] = r["sub_pinmu"]
+        if not ca["ptype"] and cat in TENDER_CATS:
+            ca["ptype"] = r["top_type"]
+        if cat == "更正公告" or re.search(r"(更正|延期|变更)", r.get("title") or ""):
+            ca["corr"] = 1
+        if re.search(r"(废标|终止|流标|取消|失败)", r.get("title") or ""):
+            ca["fail"] = 1
+
+    code_recs = []
+    for code, ca in code_agg.items():
+        vals = list(ca["wins"].values())
+        win = (sum(vals) if len(vals) > 1 else vals[0]) if vals else None
+        budget = ca["budget"] if ca["budget"] > 0 else None
+        rate = None
+        if budget and win and win > 0 and 0.3 <= win / budget <= 1.05:
+            rate = round((budget - win) / budget * 100, 2)
+        if not ca["ptype"]:
+            ca["ptype"] = parse_top_type(ca["pinmu"], ca["title"])
+        code_recs.append({
+            "code": code, "title": ca["title"], "buyer": ca["buyer"],
+            "agent": ca["agents"].most_common(1)[0][0] if ca["agents"] else "",
+            "ptype": ca["ptype"], "pinmu": ca["pinmu"] or "未分类",
+            "budget": round(budget, 2) if budget else None,
+            "win": round(win, 2) if win else None,
+            "rate": rate, "saved": round(budget - win, 2) if (budget and win and rate is not None) else None,
+            "fail": ca["fail"], "corr": ca["corr"],
+            "fee": round(ca["fee"], 2) if ca["fee"] else None,
+            "bid_date": ca["bid_date"], "win_date": ca["win_date"],
+            "url": ca["win_url"], "winner": ca["winner"],
+        })
+
+    sv_pairs = [c for c in code_recs if c["rate"] is not None]
+    sv_rates = [c["rate"] for c in sv_pairs]
+    sv_total_budget = sum(c["budget"] for c in sv_pairs)
+    sv_total_win = sum(c["win"] for c in sv_pairs)
+    sv_total_saved = sum(c["saved"] for c in sv_pairs)
+
+    sv_hist_bins = [(-100, 0, "≤0%"), (0, 1, "0-1%"), (1, 2, "1-2%"), (2, 3, "2-3%"),
+                    (3, 5, "3-5%"), (5, 8, "5-8%"), (8, 12, "8-12%"),
+                    (12, 20, "12-20%"), (20, 30, "20-30%"), (30, 101, ">30%")]
+    sv_hist = []
+    for lo, hi, label in sv_hist_bins:
+        cnt = sum(1 for x in sv_rates if lo < x <= hi) if lo >= 0 else sum(1 for x in sv_rates if x <= hi)
+        sv_hist.append({"bucket": label, "count": cnt})
+
+    sv_by_type = []
+    for tp in ("货物类", "服务类", "工程类"):
+        st = _stat_block([c["rate"] for c in sv_pairs if c["ptype"] == tp])
+        st["name"] = tp
+        sv_by_type.append(st)
+
+    def _group_savings(key_fn, min_n, limit):
+        g = defaultdict(list)
+        for c in sv_pairs:
+            k = key_fn(c)
+            if k:
+                g[k].append(c)
+        out = []
+        for k, cs in g.items():
+            if len(cs) < min_n:
+                continue
+            rates = [x["rate"] for x in cs]
+            item = _stat_block(rates)
+            item.update({
+                "name": k, "saved_wan": round(sum(x["saved"] for x in cs), 2),
+                "budget_wan": round(sum(x["budget"] for x in cs), 2),
+                "win_wan": round(sum(x["win"] for x in cs), 2),
+                "weighted_rate": round((1 - sum(x["win"] for x in cs) / sum(x["budget"] for x in cs)) * 100, 2),
+            })
+            out.append(item)
+        out.sort(key=lambda x: (-x["n"], -(x["med"] or 0)))
+        return out[:limit]
+
+    sv_by_pinmu = _group_savings(lambda c: c["pinmu"] if c["pinmu"] != "未分类" else "", 5, 40)
+    sv_by_buyer = _group_savings(lambda c: c["buyer"], 5, 40)
+    sv_by_agent = _group_savings(
+        lambda c: c["agent"] if c["agent"] not in ("", "详见公告正文", "详见公告", "无", "-") else "", 8, 30)
+
+    sv_top = sorted([c for c in sv_pairs if c["saved"] is not None], key=lambda x: -x["saved"])[:30]
+    sv_top_rows = [
+        {"title": c["title"], "date": c["win_date"] or "", "buyer": c["buyer"], "winner": c["winner"],
+         "pinmu": c["pinmu"], "ptype": c["ptype"], "budget": c["budget"], "win": c["win"],
+         "rate": c["rate"], "saved": c["saved"], "url": c["url"]}
+        for c in sv_top
+    ]
+    savings_payload = {
+        "kpi": {
+            "n": len(sv_pairs), "med": pct_val(sv_rates, 0.50), "p25": pct_val(sv_rates, 0.25),
+            "p75": pct_val(sv_rates, 0.75),
+            "avg": round(sum(sv_rates) / len(sv_rates), 2) if sv_rates else None,
+            "total_budget": round(sv_total_budget, 2), "total_win": round(sv_total_win, 2),
+            "total_saved": round(sv_total_saved, 2),
+            "zero_share": round(sum(1 for x in sv_rates if x <= 0.5) / len(sv_rates) * 100, 1) if sv_rates else 0,
+            "high_share": round(sum(1 for x in sv_rates if x >= 20) / len(sv_rates) * 100, 1) if sv_rates else 0,
+        },
+        "hist": sv_hist,
+        "by_type": sv_by_type,
+        "by_pinmu": sv_by_pinmu,
+        "by_buyer": sv_by_buyer,
+        "by_agent": sv_by_agent,
+        "top_rows": sv_top_rows,
+    }
+
+    # ============================================================
+    # New view 3: 代理机构红黑榜 (agency scoreboard)
+    # ============================================================
+    ag_raw = {}
+    for c in code_recs:
+        a = c["agent"]
+        if not a or a in ("详见公告正文", "详见公告", "无", "-"):
+            continue
+        g = ag_raw.get(a)
+        if g is None:
+            g = ag_raw[a] = {"proj": 0, "win_cnt": 0, "win_total": 0.0, "budget_total": 0.0,
+                             "saved": 0.0, "rates": [], "fail": 0, "corr": 0,
+                             "fee_total": 0.0, "fee_rates": [], "cycles": []}
+        g["proj"] += 1
+        if c["win"]:
+            g["win_cnt"] += 1
+            g["win_total"] += c["win"]
+        if c["budget"]:
+            g["budget_total"] += c["budget"]
+        if c["rate"] is not None:
+            g["rates"].append(c["rate"])
+            g["saved"] += max(0.0, c["saved"] or 0.0)
+        if c["fail"]:
+            g["fail"] += 1
+        if c["corr"]:
+            g["corr"] += 1
+        if c["fee"]:
+            g["fee_total"] += c["fee"]
+            if c["win"] and c["win"] > 0:
+                fr = c["fee"] / c["win"] * 100
+                if 0.05 <= fr <= 10:
+                    g["fee_rates"].append(fr)
+        if c["bid_date"] and c["win_date"]:
+            try:
+                dd = (datetime.strptime(c["win_date"][:10], "%Y-%m-%d") - datetime.strptime(c["bid_date"][:10], "%Y-%m-%d")).days
+                if 0 <= dd <= 180:
+                    g["cycles"].append(dd)
+            except Exception:
+                pass
+
+    ag_board = []
+    for a, g in ag_raw.items():
+        if g["proj"] < 3:
+            continue
+        settled = g["win_cnt"] + g["fail"]
+        ag_board.append({
+            "name": a, "proj": g["proj"], "win_cnt": g["win_cnt"],
+            "win_total": round(g["win_total"], 2), "budget_total": round(g["budget_total"], 2),
+            "saved_total": round(g["saved"], 2),
+            "med_saving": pct_val(g["rates"], 0.50),
+            "avg_fee_rate": round(sum(g["fee_rates"]) / len(g["fee_rates"]), 2) if g["fee_rates"] else None,
+            "fee_total": round(g["fee_total"], 2),
+            "fail_cnt": g["fail"],
+            "fail_rate": round(g["fail"] / settled * 100, 1) if settled else 0.0,
+            "corr_cnt": g["corr"],
+            "corr_rate": round(g["corr"] / g["proj"] * 100, 1) if g["proj"] else 0.0,
+            "avg_cycle": round(sum(g["cycles"]) / len(g["cycles"]), 1) if g["cycles"] else None,
+        })
+    ag_board.sort(key=lambda x: (-x["proj"], -x["win_total"]))
+    ag_board = ag_board[:100]
+    ag_all_win = sum(x["win_total"] for x in ag_board)
+    ag_top10_win = sum(x["win_total"] for x in sorted(ag_board, key=lambda x: -x["win_total"])[:10])
+    ag_all_settled = sum(x["win_cnt"] + x["fail_cnt"] for x in ag_board)
+    ag_all_fail = sum(x["fail_cnt"] for x in ag_board)
+    ag_fee_sum = sum(x["fee_total"] for x in ag_board)
+    ag_win_for_fee = sum(g["win_total"] for g in ag_raw.values())
+    agency_kpi = {
+        "count": len(ag_board),
+        "top10_share": round(ag_top10_win / ag_all_win * 100, 1) if ag_all_win else 0,
+        "fail_rate": round(ag_all_fail / ag_all_settled * 100, 1) if ag_all_settled else 0,
+        "fee_rate": round(ag_fee_sum / ag_win_for_fee * 100, 2) if ag_win_for_fee else 0,
+        "fee_total": round(ag_fee_sum, 2),
+    }
+
+    # ============================================================
+    # New view 2: 投标门槛体检 (full-text qualification radar)
+    # ============================================================
+    RE_SME = re.compile(r"(?<!非)专门面向中小")
+    RE_JOINT_Y = re.compile(r"(?<!不)(?:接受|允许)[）)]?联合体")
+    RE_JOINT_N = re.compile(r"不接受[）)]?联合体|不允许联合体|联合体[^。\n]{0,10}?不允许")
+    RE_IMP_N = re.compile(r"不接受(?:采购)?进口|不允许(?:采购)?进口|进口[^。\n]{0,6}(?:不接受|不允许)")
+    RE_IMP_Y = re.compile(r"(?<!是否)(?<!不)(?:接受|允许)(?:采购)?进口")
+    RE_SPEC = re.compile(r"特定资格要求")
+    RE_SPEC_NONE = re.compile(r"特定资格要求[：:](?:无|/|（无）|\(无\))")
+    RE_CREDIT = re.compile(r"信用记录")
+
+    def _detail_text(html: str) -> str:
+        h = re.sub(r"<script[^>]*>.*?</script>", " ", html, flags=re.S | re.I)
+        h = re.sub(r"<style[^>]*>.*?</style>", " ", h, flags=re.S | re.I)
+        h = re.sub(r"</?(?:p|div|tr|li|br|h[1-6]|td|th)[^>]*>", "\n", h, flags=re.I)
+        t = unescape(re.sub(r"<[^>]+>", " ", h))
+        return re.sub(r"[\s\u00a0\u3000]+", " ", t)
+
+    th_rows = []
+    th_tot = Counter()
+    for r in rows:
+        if r["category"] not in TENDER_CATS:
+            continue
+        dp = config.DETAIL_DIR / f"{r['doc_id']}.html"
+        if not dp.exists() or dp.stat().st_size <= 500:
+            continue
+        try:
+            txt = _detail_text(dp.read_text(encoding="utf-8", errors="ignore"))
+        except Exception:
+            continue
+        tn = txt.replace(" ", "")
+        sme = 1 if RE_SME.search(tn) else 0
+        jy, jn = bool(RE_JOINT_Y.search(tn)), bool(RE_JOINT_N.search(tn))
+        joint = 1 if (jy and not jn) else 0
+        ineg, iy = bool(RE_IMP_N.search(tn)), bool(RE_IMP_Y.search(tn))
+        imp_no = 1 if ineg else 0
+        imp_yes = 1 if (iy and not ineg) else 0
+        spec = 1 if (RE_SPEC.search(tn) and not RE_SPEC_NONE.search(tn)) else 0
+        credit = 1 if RE_CREDIT.search(tn) else 0
+        mask = sme | (joint << 1) | (imp_yes << 2) | (imp_no << 3) | (spec << 4) | (credit << 5)
+        th_tot["n"] += 1
+        th_tot["sme"] += sme
+        th_tot["joint"] += joint
+        th_tot["imp_yes"] += imp_yes
+        th_tot["imp_no"] += imp_no
+        th_tot["spec"] += spec
+        th_tot["credit"] += credit
+        th_rows.append({
+            "i": r["doc_id"], "t": r["title"], "d": r["publish_date"], "b": r.get("buyer") or "",
+            "s": r["sector"], "p": r["sub_pinmu"], "a": r.get("budget_wan"), "o": r.get("open_time") or "",
+            "c": r.get("project_code") or "", "f": mask, "u": r["url"],
+        })
+    th_rows.sort(key=lambda x: (x["d"], x["i"]), reverse=True)
+
+    def _pct(c):
+        return round(th_tot[c] / th_tot["n"] * 100, 1) if th_tot["n"] else 0.0
+
+    th_sec = defaultdict(lambda: {"n": 0, "sme": 0, "joint": 0, "spec": 0})
+    for x in th_rows:
+        fs = x["f"]
+        g = th_sec[x["s"]]
+        g["n"] += 1
+        g["sme"] += fs & 1
+        g["joint"] += (fs >> 1) & 1
+        g["spec"] += (fs >> 4) & 1
+    th_sector_rows = [
+        {"name": k, "n": v["n"],
+         "sme_pct": round(v["sme"] / v["n"] * 100, 1) if v["n"] else 0,
+         "joint_pct": round(v["joint"] / v["n"] * 100, 1) if v["n"] else 0,
+         "spec_pct": round(v["spec"] / v["n"] * 100, 1) if v["n"] else 0}
+        for k, v in sorted(th_sec.items(), key=lambda kv: -kv[1]["n"])
+    ]
+    th_pm = defaultdict(lambda: {"n": 0, "sme": 0, "joint": 0, "spec": 0, "imp_yes": 0})
+    for x in th_rows:
+        if x["p"] == "未分类":
+            continue
+        g = th_pm[x["p"]]
+        fs = x["f"]
+        g["n"] += 1
+        g["sme"] += fs & 1
+        g["joint"] += (fs >> 1) & 1
+        g["imp_yes"] += (fs >> 2) & 1
+        g["spec"] += (fs >> 4) & 1
+    th_pinmu_rows = sorted([
+        {"name": k, "n": v["n"],
+         "sme_pct": round(v["sme"] / v["n"] * 100, 1),
+         "joint_pct": round(v["joint"] / v["n"] * 100, 1),
+         "spec_pct": round(v["spec"] / v["n"] * 100, 1),
+         "imp_pct": round(v["imp_yes"] / v["n"] * 100, 1)}
+        for k, v in th_pm.items() if v["n"] >= 15
+    ], key=lambda x: -x["n"])[:40]
+
+    thresholds_payload = {
+        "kpi": {
+            "n": th_tot["n"], "sme_pct": _pct("sme"), "joint_pct": _pct("joint"),
+            "imp_pct": _pct("imp_yes"), "impno_pct": _pct("imp_no"),
+            "spec_pct": _pct("spec"), "credit_pct": _pct("credit"),
+        },
+        "sectors": th_sector_rows,
+        "pinmus": th_pinmu_rows,
+        "rows": th_rows,
+    }
+
     ledger = [
         {
             "id": r["doc_id"], "cat": r["category"], "title": r["title"], "date": r["publish_date"],
@@ -604,6 +935,10 @@ def build_payload() -> dict:
         "lifecycle": lifecycle[:600],
         "companies": companies,
         "ledger": ledger,
+        "savings": savings_payload,
+        "thresholds": thresholds_payload,
+        "agency_board": ag_board,
+        "agency_kpi": agency_kpi,
     }
 
 
