@@ -205,9 +205,11 @@
       <button class="nav-btn" data-view="pricing">🧮 智能报价与对手<span class="nav-pill">Bid</span></button>
       <button class="nav-btn" data-view="savings">💰 预算节约率分析<span class="nav-pill" id="pill-savings"></span></button>
       <button class="nav-btn" data-view="thresholds">🎫 投标门槛体检<span class="nav-pill" id="pill-thresh"></span></button>
+      <button class="nav-btn" data-view="renewals">🗓 续约到期日历<span class="nav-pill" id="pill-renew"></span></button>
       <button class="nav-btn" data-view="risks">⚠️ 废标避坑与预警<span class="nav-pill" id="pill-risks"></span></button>
       <button class="nav-btn" data-view="orgs">🏛 采购人 · 中标 · 废标<span class="nav-pill">Top</span></button>
       <button class="nav-btn" data-view="agencyrank">🧾 代理机构红黑榜<span class="nav-pill" id="pill-agents"></span></button>
+      <button class="nav-btn" data-view="concentration">📊 供应商集中度<span class="nav-pill" id="pill-conc"></span></button>
       <button class="nav-btn" data-view="sectors">🏢 单位板块分层<span class="nav-pill" id="pill-sectors"></span></button>
       <button class="nav-btn" data-view="rebid">🎯 二次招标捡漏<span class="nav-pill" id="pill-rebid"></span></button>
       <button class="nav-btn" data-view="single">🔒 单一来源透视<span class="nav-pill" id="pill-single"></span></button>
@@ -409,6 +411,26 @@
       </div>
     </section>
 
+    <section class="view" id="view-renewals">
+      <div class="kpi-grid" id="kpi-renewals"></div>
+      <div class="grid-2">
+        <div class="card"><div class="card-head"><div><div class="card-title">未来 12 个月到期节点</div><div class="card-sub">按到期月份统计，区分已授标项目与仍在招标阶段项目</div></div></div><div class="chart-box" id="chart-rn-month"></div></div>
+        <div class="card"><div class="card-head"><div><div class="card-title">未来 12 个月分板块待续约项目</div><div class="card-sub">按公告所属板块（买方归口）</div></div></div><div class="chart-box" id="chart-rn-sector"></div></div>
+      </div>
+      <div class="card">
+        <div class="card-head"><div><div class="card-title">续约到期明细</div><div class="card-sub">合同期限提取自公告原文；推算类 = 公告日 + 合同期，仅作商机线索，请以合同为准</div></div><button class="icon-btn" onclick="exportRenewCSV()">⬇ 导出 CSV</button></div>
+        <div class="filters">
+          <input type="text" id="rn-q" placeholder="搜索项目 / 采购人 / 品目 / 供应商...">
+          <select id="rn-win"><option value="">全部窗口</option><option value="90">未来 90 天</option><option value="180">未来 180 天</option><option value="365">未来 1 年</option><option value="730">未来 2 年</option></select>
+          <select id="rn-sec"><option value="">全部板块</option><option value="部委/机关/其他">部委/机关</option><option value="高校">高校</option><option value="科研院所">科研院所</option><option value="医院">医院</option></select>
+          <select id="rn-type"><option value="">全部类型</option><option value="货物类">货物类</option><option value="服务类">服务类</option><option value="工程类">工程类</option></select>
+          <select id="rn-status"><option value="">全部状态</option><option value="awarded">已授标（在位供应商）</option><option value="bidding">招标中（尚未定标）</option></select>
+          <span id="rn-cnt" style="font-size:12px;color:var(--text-muted)"></span>
+        </div>
+        <div class="table-wrap"><table class="resp-table" id="tbl-renewals"></table></div>
+      </div>
+    </section>
+
     <section class="view" id="view-risks">
       <div class="kpi-grid" id="kpi-risks"></div>
       <div class="card">
@@ -543,6 +565,27 @@
       </div>
     </section>
 
+    <section class="view" id="view-concentration">
+      <div class="kpi-grid" id="kpi-conc"></div>
+      <div class="grid-2">
+        <div class="card"><div class="card-head"><div><div class="card-title">CR4 集中度分布</div><div class="card-sub">CR4 = 前 4 名供应商占品目中标金额比例（样本 ≥ 20 个项目）</div></div></div><div class="chart-box" id="chart-cc-dist"></div></div>
+        <div class="card"><div class="card-head"><div><div class="card-title">高集中度品目 Top 12（CR4 ≥ 75%）</div><div class="card-sub">头部少数供应商主导，新进入者壁垒高</div></div></div><div class="chart-box tall" id="chart-cc-high"></div></div>
+      </div>
+      <div class="card">
+        <div class="card-head"><div><div class="card-title">竞争最充分品目 Top 12</div><div class="card-sub">按参与中标的供应商家数排序，适合作为切入方向</div></div></div>
+        <div class="chart-box tall" id="chart-cc-contest"></div>
+      </div>
+      <div class="card">
+        <div class="card-head"><div><div class="card-title">品目集中度明细（样本 ≥ 20）</div><div class="card-sub">CR4 / HHI / 龙头供应商与份额；按中标总额降序</div></div><button class="icon-btn" onclick="exportConcCSV()">⬇ 导出 CSV</button></div>
+        <div class="filters">
+          <input type="text" id="cc-q" placeholder="搜索品目 / 龙头供应商...">
+          <select id="cc-tag"><option value="">全部类型</option><option value="高度集中">高度集中 (CR4≥75%)</option><option value="较集中">较集中 (50-75%)</option><option value="中度">中度 (40-50%)</option><option value="分散">分散 (<40%)</option></select>
+          <span id="cc-cnt" style="font-size:12px;color:var(--text-muted)"></span>
+        </div>
+        <div class="table-wrap"><table class="resp-table" id="tbl-conc"></table></div>
+      </div>
+    </section>
+
     <section class="view" id="view-experts">
       <div class="card">
         <div class="card-head"><div><div class="card-title">评审专家关系网络图谱（三列结构视图）</div><div class="card-sub">左：采购单位 · 中：核心专家（含右侧搭档弧线） · 右：信息化中标人；点击专家查看档案</div></div></div>
@@ -597,7 +640,9 @@ const viewTitles = {
   pricing: ['智能报价与对手', '基于官方三级品目历史中标基准辅助报价并锁定头号对手'],
   savings: ['预算节约率分析', '用项目编号把招标预算与中标价对齐，给出品目、采购人、代理机构的节约率基准'],
   thresholds: ['投标门槛体检', '从招标公告全文识别中小企业预留、联合体、进口、特定资格与信用记录等关键门槛'],
+  renewals: ['续约到期日历', '从公告原文提取合同期限与起止日期，推算到期节点，提前锁定续约与重新招标商机'],
   agencyrank: ['代理机构红黑榜', '综合项目量、中标金额、代理费率、废标率与更正率评估代理机构'],
+  concentration: ['供应商竞争集中度', '按官方三级品目计算 CR4 / HHI 与龙头供应商份额，识别高壁垒与高机会品目'],
   risks: ['废标避坑与预警', '汇总废标、终止、流标、更正、延期与变更项目'],
   sectors: ['单位板块分层', '对比部委机关、高校、科研院所与医院四大采购群体'],
   rebid: ['二次招标捡漏', '识别曾流标或再次招标的在京中央低竞争商机'],
@@ -628,6 +673,8 @@ setPill('pill-total', DATA.meta.total);
 if (DATA.savings) setPill('pill-savings', DATA.savings.kpi.n);
 if (DATA.thresholds) setPill('pill-thresh', DATA.thresholds.kpi.n);
 if (DATA.agency_board) setPill('pill-agents', DATA.agency_board.length);
+if (DATA.renewals) setPill('pill-renew', DATA.renewals.kpi.n);
+if (DATA.concentration) setPill('pill-conc', DATA.concentration.kpi.pinmu_n);
 document.addEventListener('pointermove', e => {
   const c = e.target.closest('.card,.kpi-card'); if (!c) return;
   const r = c.getBoundingClientRect(); c.style.setProperty('--mx', (e.clientX-r.left)+'px'); c.style.setProperty('--my', (e.clientY-r.top)+'px');
@@ -1242,6 +1289,132 @@ window.exportSavingsCSV=()=>downloadCSV(`CCGP品目节约率基准_${DATA.meta.t
 window.exportThresholdCSV=()=>downloadCSV(`CCGP投标门槛明细_${DATA.meta.today}.csv`,['日期','项目名称','采购单位','板块','品目','预算(万)','项目编号','中小企业','联合体','接受进口','不接受进口','特定资格','信用记录','链接'],getFilteredThresh().map(r=>[r.d,r.t,r.b,r.s,r.p,r.a,r.c,r.f&1?1:0,(r.f>>1)&1,(r.f>>2)&1,(r.f>>3)&1,(r.f>>4)&1,(r.f>>5)&1,r.u]));
 window.exportAgencyCSV=()=>downloadCSV(`CCGP代理机构红黑榜_${DATA.meta.today}.csv`,['代理机构','项目数','中标项目','中标总额(万)','中位节约率(%)','平均代理费率(%)','累计代理费(万)','废标项目','废标率(%)','更正项目','更正率(%)','平均周期(天)'],getAgencyRows().map(a=>[a.name,a.proj,a.win_cnt,a.win_total,a.med_saving,a.avg_fee_rate,a.fee_total,a.fail_cnt,a.fail_rate,a.corr_cnt,a.corr_rate,a.avg_cycle]));
 
+// ================= 新栏目 ④：续约到期日历 =================
+function drawRenewals(){
+  const rn = DATA.renewals, k = rn.kpi;
+  document.getElementById('kpi-renewals').innerHTML = [
+    ['未来到期节点', k.n.toLocaleString() + ' 个', `覆盖 ${k.buyers} 家采购人`, ''],
+    ['未来 90 天到期', k.n90.toLocaleString() + ' 个', '含已授标与招标中项目', 'amt-hl'],
+    ['未来 1 年到期', k.n12.toLocaleString() + ' 个', `涉及合同额 ${fmtWan(k.amt12)}`, ''],
+    ['可见合同总额', fmtWan(k.amt), `原文起止日期占 ${k.range_share}%`, ''],
+  ].map(([a,b,c,cls])=>`<div class="kpi-card"><div class="kpi-label">${a}</div><div class="kpi-val ${cls}">${b}</div><div class="kpi-sub">${c}</div></div>`).join('');
+  renderChart('chart-rn-month', c=>{
+    const rows=[];
+    rn.months.forEach(m=>{ rows.push({month:m.month, v:m.awarded, kind:'已授标'}); rows.push({month:m.month, v:m.bidding, kind:'招标中'}); });
+    c.interval().data(rows).encode('x','month').encode('y','v').encode('color','kind').transform({type:'dodgeX'})
+      .scale('color',{range:[PALETTE[1],PALETTE[0]]})
+      .axis('x',{title:'到期月份'}).axis('y',{title:'项目数'})
+      .tooltip({title:'month',items:[{field:'v',name:'项目数'}]});
+  });
+  renderChart('chart-rn-sector', c=>{
+    const rows=[...rn.sectors].reverse().map(s=>({...s, amountWan: s.amt}));
+    c.options({paddingRight:64}); c.coordinate({transform:[{type:'transpose'}]});
+    c.interval().data(rows).encode('x','name').encode('y','n').style('fill',PALETTE[2])
+      .axis('x',{title:false}).axis('y',{title:'未来 1 年到期数'})
+      .label({text:'n',textAlign:'start',dx:6,fontSize:11})
+      .tooltip({title:'name',items:[{field:'n',name:'未来1年到期'},{field:'n90',name:'90天内到期'},{field:'amt',name:'涉及金额',valueFormatter:v=>fmtWan(v)}]});
+  });
+  drawRenewTable();
+}
+function getRenewRows(){
+  const q=(document.getElementById('rn-q')?.value||'').trim().toLowerCase();
+  const win=parseInt(document.getElementById('rn-win')?.value||'0',10);
+  const sec=document.getElementById('rn-sec')?.value||'';
+  const typ=document.getElementById('rn-type')?.value||'';
+  const st=document.getElementById('rn-status')?.value||'';
+  return DATA.renewals.rows.filter(r=>{
+    if(win && r.l>win) return false;
+    if(sec && r.s!==sec) return false;
+    if(typ && r.y!==typ) return false;
+    if(st==='awarded' && !r.w) return false;
+    if(st==='bidding' && r.w) return false;
+    if(q && !`${r.t} ${r.b} ${r.p} ${r.w} ${r.q}`.toLowerCase().includes(q)) return false;
+    return true;
+  });
+}
+function drawRenewTable(){
+  const rows=getRenewRows();
+  const el=document.getElementById('rn-cnt'); if(el) el.textContent=`共 ${rows.length} 个节点${rows.length>200?'（显示前 200 条）':''}`;
+  document.getElementById('tbl-renewals').innerHTML=`<thead><tr><th>到期日</th><th>采购人</th><th>项目名称</th><th>当前中标供应商</th><th style="text-align:right">合同额(万)</th><th>类型</th><th>状态</th><th>原文依据</th></tr></thead><tbody>`+
+    rows.slice(0,200).map(r=>{
+      const badge = r.l<=30 ? 'b-fail' : (r.l<=90 ? 'b-corr' : 'b-bid');
+      const left = r.l===0 ? '今日到期' : `剩 ${r.l} 天`;
+      return `<tr>
+      <td data-label="到期日" class="nw">${esc(r.e)}<br><span class="badge ${badge}">${left}</span></td>
+      <td data-label="采购人">${esc(r.b||'—')}</td>
+      <td data-label="项目名称" class="full-row"><a class="link-title" href="${esc(r.u)}" target="_blank" rel="noopener">${esc(r.t)}</a>${r.p&&r.p!=='未分类'?` <span class="badge b-bid">${esc(r.p)}</span>`:''}</td>
+      <td data-label="中标供应商">${r.w?`<span class="winner-hl">${esc(r.w)}</span>`:'<span style="color:var(--text-muted)">尚未定标</span>'}</td>
+      <td data-label="合同额" class="amt-hl nw" style="text-align:right">${r.a!=null?fmtWan(r.a):'—'}</td>
+      <td data-label="类型" class="nw">${esc(r.y)}</td>
+      <td data-label="状态" class="nw"><span class="badge ${r.w?'b-win':'b-bid'}">${r.w?'已授标':'招标中'}</span></td>
+      <td data-label="依据" class="full-row"><span style="font-size:11.5px;color:var(--text-muted)">${esc(r.z)} · ${esc(r.q||r.k)}</span></td>
+    </tr>`;
+    }).join('')+`</tbody>`;
+}
+
+// ================= 新栏目 ⑤：供应商竞争集中度 =================
+function drawConcentration(){
+  const cc = DATA.concentration, k = cc.kpi;
+  document.getElementById('kpi-conc').innerHTML = [
+    ['分析品目', k.pinmu_n + ' 个', '中标样本 ≥ 20 条的官方三级品目', ''],
+    ['高集中品目', k.high_n + ' 个', 'CR4 ≥ 75%，头部主导', 'amt-hl'],
+    ['分散品目', k.low_n + ' 个', 'CR4 < 40%，竞争充分', ''],
+    ['整体 CR4', k.market_cr4 + '%', `CR10 ${k.market_cr10}% · HHI ${k.market_hhi}`, ''],
+    ['覆盖中标额', fmtWan(k.amt), `${k.suppliers.toLocaleString()} 家供应商`, ''],
+  ].map(([a,b,c,cls])=>`<div class="kpi-card"><div class="kpi-label">${a}</div><div class="kpi-val ${cls}">${b}</div><div class="kpi-sub">${c}</div></div>`).join('');
+  renderChart('chart-cc-dist', c=>{
+    c.interval().data(cc.dist).encode('x','bucket').encode('y','count').style('fill',PALETTE[0])
+      .axis('x',{title:'CR4 区间'}).axis('y',{title:'品目数'})
+      .label({text:'count',position:'top',textBaseline:'bottom',dy:-4,fontSize:10.5})
+      .tooltip({title:'bucket',items:[{field:'count',name:'品目数'}]});
+  });
+  const highRows=[...cc.high].reverse().map(x=>({...x, label: shortName(x.name, 10)}));
+  renderChart('chart-cc-high', c=>{
+    c.options({paddingRight:54}); c.coordinate({transform:[{type:'transpose'}]});
+    c.interval().data(highRows).encode('x','label').encode('y','cr4').style('fill',PALETTE[3])
+      .axis('x',{title:false}).axis('y',{title:'CR4（%）'})
+      .label({text:d=>d.cr4+'%',textAlign:'start',dx:6,fontSize:11})
+      .tooltip({title:'name',items:[{field:'cr4',name:'CR4',valueFormatter:v=>v+'%'},{field:'suppliers',name:'供应商数'},{field:'top1',name:'龙头供应商'},{field:'top1_share',name:'龙头份额',valueFormatter:v=>v+'%'}]});
+  });
+  const contRows=[...cc.contested].reverse().map(x=>({...x, label: shortName(x.name, 10)}));
+  renderChart('chart-cc-contest', c=>{
+    c.options({paddingRight:64}); c.coordinate({transform:[{type:'transpose'}]});
+    c.interval().data(contRows).encode('x','label').encode('y','suppliers').style('fill',PALETTE[1])
+      .axis('x',{title:false}).axis('y',{title:'参与中标供应商数'})
+      .label({text:d=>d.suppliers+' 家',textAlign:'start',dx:6,fontSize:11})
+      .tooltip({title:'name',items:[{field:'suppliers',name:'供应商数'},{field:'n',name:'中标项目'},{field:'cr4',name:'CR4',valueFormatter:v=>v+'%'}]});
+  });
+  drawConcTable();
+}
+function getConcRows(){
+  const q=(document.getElementById('cc-q')?.value||'').trim().toLowerCase();
+  const tag=document.getElementById('cc-tag')?.value||'';
+  return DATA.concentration.board.filter(x=>{
+    if(tag && x.tier!==tag) return false;
+    if(q && !`${x.name} ${x.top1}`.toLowerCase().includes(q)) return false;
+    return true;
+  });
+}
+function drawConcTable(){
+  const rows=getConcRows();
+  const el=document.getElementById('cc-cnt'); if(el) el.textContent=`共 ${rows.length} 个品目`;
+  const tierCls = t => t==='高度集中'?'b-fail':(t==='较集中'?'b-corr':(t==='中度'?'b-bid':'b-win'));
+  document.getElementById('tbl-conc').innerHTML=`<thead><tr><th>品目</th><th style="text-align:right">中标项目</th><th style="text-align:right">中标总额(万)</th><th style="text-align:right">供应商数</th><th style="text-align:right">CR4</th><th style="text-align:right">HHI</th><th style="text-align:right">CR10</th><th>龙头供应商</th><th style="text-align:right">龙头份额</th></tr></thead><tbody>`+
+    rows.map(x=>`<tr>
+      <td data-label="品目" class="nw"><span class="badge b-bid">${esc(x.name)}</span></td>
+      <td data-label="中标项目" class="nw" style="text-align:right">${x.n}</td>
+      <td data-label="中标总额" class="amt-hl nw" style="text-align:right">${fmtWan(x.amt)}</td>
+      <td data-label="供应商数" class="nw" style="text-align:right">${x.suppliers}</td>
+      <td data-label="CR4" class="nw" style="text-align:right"><span class="badge ${tierCls(x.tier)}">${x.cr4}%</span></td>
+      <td data-label="HHI" class="nw" style="text-align:right">${x.hhi}</td>
+      <td data-label="CR10" class="nw" style="text-align:right">${x.cr10}%</td>
+      <td data-label="龙头供应商">${x.top1}</td>
+      <td data-label="龙头份额" class="nw" style="text-align:right">${x.top1_share}%</td>
+    </tr>`).join('')+`</tbody>`;
+}
+window.exportRenewCSV=()=>downloadCSV(`CCGP续约到期日历_${DATA.meta.today}.csv`,['到期日','剩余天数','采购人','项目名称','中标供应商','金额(万)','类型','品目','板块','状态','依据方式','原文摘录','项目编号','链接'],getRenewRows().map(r=>[r.e,r.l,r.b,r.t,r.w,r.a,r.y,r.p,r.s,r.w?'已授标':'招标中',r.z,r.q,r.c,r.u]));
+window.exportConcCSV=()=>downloadCSV(`CCGP品目供应商集中度_${DATA.meta.today}.csv`,['品目','中标项目数','中标总额(万)','供应商数','CR4(%)','CR10(%)','HHI','集中度','龙头供应商','龙头份额(%)'],getConcRows().map(x=>[x.name,x.n,x.amt,x.suppliers,x.cr4,x.cr10,x.hhi,x.tier,x.top1,x.top1_share]));
+
 function setSidebarOpen(open) {
   document.getElementById('sidebar').classList.toggle('open', open);
   document.getElementById('sidebar-mask').classList.toggle('open', open);
@@ -1254,7 +1427,7 @@ function switchView(n){
   document.getElementById('view-title').textContent=viewTitles[n][0];
   document.getElementById('view-desc').textContent=viewTitles[n][1];
   setSidebarOpen(false);
-  if(!rendered[n]){ rendered[n]=true; if(n==='overview')drawOverview(); else if(n==='pricing')drawPricing(); else if(n==='savings')drawSavings(); else if(n==='thresholds')drawThresholds(); else if(n==='risks')drawRisks(); else if(n==='sectors')drawSectors(); else if(n==='rebid')drawRebid(); else if(n==='single')drawSingle(); else if(n==='prequal')drawPrequal(); else if(n==='radar')drawRadar(); else if(n==='lifecycle')drawLifecycle(); else if(n==='pinmu')drawPinmu(); else if(n==='orgs')drawOrgs(); else if(n==='agencyrank')drawAgencyRank(); else if(n==='experts')drawExperts(); else if(n==='ledger')drawLedger(); }
+  if(!rendered[n]){ rendered[n]=true; if(n==='overview')drawOverview(); else if(n==='pricing')drawPricing(); else if(n==='savings')drawSavings(); else if(n==='thresholds')drawThresholds(); else if(n==='renewals')drawRenewals(); else if(n==='risks')drawRisks(); else if(n==='sectors')drawSectors(); else if(n==='rebid')drawRebid(); else if(n==='single')drawSingle(); else if(n==='prequal')drawPrequal(); else if(n==='radar')drawRadar(); else if(n==='lifecycle')drawLifecycle(); else if(n==='pinmu')drawPinmu(); else if(n==='orgs')drawOrgs(); else if(n==='agencyrank')drawAgencyRank(); else if(n==='concentration')drawConcentration(); else if(n==='experts')drawExperts(); else if(n==='ledger')drawLedger(); }
 }
 document.querySelectorAll('.nav-btn').forEach(b=>b.addEventListener('click',()=>switchView(b.dataset.view)));
 document.getElementById('menu-toggle').addEventListener('click',()=>setSidebarOpen(!document.getElementById('sidebar').classList.contains('open')));
@@ -1279,6 +1452,8 @@ document.getElementById('winner-toggle').addEventListener('click',e=>{ const b=e
 ['th-q','th-sec','th-cond'].forEach(id=>document.getElementById(id).addEventListener(id==='th-q'?'input':'change',drawThresholdTable));
 document.getElementById('th-pm-q').addEventListener('input',drawThPinmuTable);
 ['ag-q','ag-sort'].forEach(id=>document.getElementById(id).addEventListener(id==='ag-q'?'input':'change',drawAgencyTable));
+['rn-q','rn-win','rn-sec','rn-type','rn-status'].forEach(id=>document.getElementById(id).addEventListener(id==='rn-q'?'input':'change',drawRenewTable));
+['cc-q','cc-tag'].forEach(id=>document.getElementById(id).addEventListener(id==='cc-q'?'input':'change',drawConcTable));
 document.getElementById('theme-toggle').addEventListener('click',()=>{ const nx=isDark()?'light':'dark'; document.documentElement.setAttribute('data-theme',nx); document.getElementById('theme-toggle').textContent=nx==='dark'?'☀️ 浅色模式':'🌙 深色模式'; Object.keys(rendered).forEach(k=>delete rendered[k]); switchView(document.querySelector('.nav-btn.active').dataset.view); });
 switchView('overview');
 </script>

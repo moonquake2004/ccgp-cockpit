@@ -6,7 +6,7 @@ import re
 import sqlite3
 import sys
 from collections import Counter, defaultdict
-from datetime import datetime
+from datetime import date, datetime, timedelta
 from html import unescape
 from pathlib import Path
 
@@ -830,6 +830,231 @@ def build_payload() -> dict:
         "rows": th_rows,
     }
 
+    # ============================================================
+    # New view 4: 续约到期日历 (contract expiry radar from full text)
+    # ============================================================
+    RENEW_KW = r"(?:合同履行期限|履行期限|服务期限|服务期|合同期限|服务周期|租赁期限|租赁期|承租年限)"
+    RE_RN_RANGE = re.compile(RENEW_KW + r"[^。；\n]{0,25}?(?:自|从)?\s*(\d{4})\s*年\s*(\d{1,2})\s*月\s*(\d{1,2})\s*日\s*(?:至|到|—|-|~)\s*(?:(\d{4})\s*年\s*)?(\d{1,2})\s*月\s*(\d{1,2})\s*日")
+    RE_RN_DUR = re.compile(RENEW_KW + r"[^。；\n]{0,20}?(?:为|：|:)?\s*(\d+)\s*(年|个月|月|日历天|天|日)")
+    RE_RN_BAD = re.compile(r"(团队人数|服务要求|评审|投标标的|项目经理|评分|资格条件|年度印数|主要标的|项目概况|获取招标文件|提交投标文件|投标文件|项目需求)")
+    RE_RN_APPROX = re.compile(r"(不低于|不超过|最长|最短|至多|至少|以内|以上)")
+    RN_CATS = ("中标公告", "成交公告", "公开招标", "询价公告", "竞争性谈判", "资格预审")
+    rn_map = {}
+    rn_parsed = 0
+    for r in rows:
+        cat = r["category"]
+        if cat not in RN_CATS:
+            continue
+        code = (r.get("project_code") or "").strip() or ("D" + r["doc_id"])
+        dp = config.DETAIL_DIR / f"{r['doc_id']}.html"
+        if not dp.exists():
+            continue
+        try:
+            tn = _detail_text(dp.read_text(encoding="utf-8", errors="ignore")).replace(" ", "")
+        except Exception:
+            continue
+        typ = None
+        end_d = None
+        days = None
+        quote = ""
+        m = RE_RN_RANGE.search(tn)
+        if m and not RE_RN_BAD.search(m.group(0)):
+            try:
+                s_d = date(int(m.group(1)), int(m.group(2)), int(m.group(3)))
+                e_y = int(m.group(4)) if m.group(4) else int(m.group(1))
+                e_d = date(e_y, int(m.group(5)), int(m.group(6)))
+                if s_d <= e_d and 2018 <= e_d.year <= 2045:
+                    typ, end_d, quote = "range", e_d, m.group(0)[:72]
+            except Exception:
+                typ = None
+        if typ is None:
+            m = RE_RN_DUR.search(tn)
+            if m and not RE_RN_BAD.search(m.group(0)) and not RE_RN_APPROX.search(m.group(0)):
+                n = int(m.group(1))
+                unit = m.group(2)
+                if unit == "年":
+                    if 1 <= n <= 10:
+                        days = n * 365
+                elif unit in ("个月", "月"):
+                    if 1 <= n <= 120:
+                        days = n * 30
+                else:
+                    if 7 <= n <= 3650:
+                        days = n
+                if days:
+                    typ = "dur"
+                    quote = m.group(0)[:72]
+        if typ is None:
+            continue
+        rn_parsed += 1
+        dstr = (r.get("publish_date") or "")[:10]
+        try:
+            d0 = datetime.strptime(dstr, "%Y-%m-%d").date()
+        except Exception:
+            continue
+        g = rn_map.get(code)
+        if g is None:
+            g = rn_map[code] = {"win_title": "", "tender_title": "", "buyer": "", "sector": r["sector"],
+                                "ptype": r["top_type"], "pinmu": r["sub_pinmu"], "win_date": None,
+                                "tender_date": None, "winner": "", "win": None, "url": r["url"],
+                                "rng": None, "win_dur": None, "tender_dur": None}
+        if cat in ("中标公告", "成交公告"):
+            if g["win_date"] is None or d0 >= g["win_date"]:
+                g["win_date"] = d0
+                g["win_title"] = r["title"]
+                g["url"] = r["url"]
+                if r.get("winner"):
+                    g["winner"] = r["winner"]
+                if r.get("win_wan"):
+                    g["win"] = r["win_wan"]
+                if r.get("buyer"):
+                    g["buyer"] = r["buyer"]
+        else:
+            if g["tender_date"] is None or d0 < g["tender_date"]:
+                g["tender_date"] = d0
+                g["tender_title"] = r["title"]
+            if not g["buyer"] and r.get("buyer"):
+                g["buyer"] = r["buyer"]
+        if typ == "range":
+            if g["rng"] is None or end_d > g["rng"][0]:
+                g["rng"] = (end_d, quote, r["url"])
+        elif cat in ("中标公告", "成交公告"):
+            if g["win_dur"] is None or days > g["win_dur"][0]:
+                g["win_dur"] = (days, quote, d0)
+        else:
+            if g["tender_dur"] is None:
+                g["tender_dur"] = (days, quote, d0)
+
+    today_d = datetime.strptime(today, "%Y-%m-%d").date()
+    rn_rows = []
+    for code, g in rn_map.items():
+        end_d, quote, url, basis, conf = None, "", "", "", ""
+        if g["rng"]:
+            end_d, quote, url = g["rng"]
+            url = url or g["url"]
+            basis, conf = "原文起止日期", "原文"
+        elif g["win_dur"]:
+            base = g["win_date"] or g["win_dur"][2]
+            end_d = base + timedelta(days=g["win_dur"][0])
+            quote, url = g["win_dur"][1], g["url"]
+            basis, conf = "中标公告日+合同期", "推算"
+        elif g["tender_dur"]:
+            base = g["win_date"] or g["tender_date"] or g["tender_dur"][2]
+            end_d = base + timedelta(days=g["tender_dur"][0])
+            quote, url = g["tender_dur"][1], g["url"]
+            basis = "中标公告日+合同期" if g["win_date"] else "招标公告日+合同期"
+            conf = "推算"
+        if not end_d or end_d < today_d or end_d.year > today_d.year + 8:
+            continue
+        rn_rows.append({
+            "e": end_d.isoformat(), "l": (end_d - today_d).days,
+            "b": g["buyer"], "t": g["win_title"] or g["tender_title"],
+            "w": g["winner"], "a": round(g["win"], 2) if g["win"] else None,
+            "s": g["sector"], "y": g["ptype"], "p": g["pinmu"],
+            "k": conf, "z": basis, "q": quote, "u": url, "c": code,
+        })
+    rn_rows.sort(key=lambda x: (x["e"], -x["l"]))
+    rn_90 = [x for x in rn_rows if x["l"] <= 90]
+    rn_365 = [x for x in rn_rows if x["l"] <= 365]
+    rn_months = []
+    my, mm = today_d.year, today_d.month
+    for _ in range(12):
+        ym = f"{my:04d}-{mm:02d}"
+        got = [x for x in rn_rows if x["e"][:7] == ym]
+        rn_months.append({"month": f"{mm}月", "awarded": sum(1 for x in got if x["w"]),
+                          "bidding": sum(1 for x in got if not x["w"])})
+        mm += 1
+        if mm > 12:
+            mm = 1
+            my += 1
+    rn_sec_map = defaultdict(lambda: {"n": 0, "n90": 0, "amt": 0.0})
+    for x in rn_365:
+        gs = rn_sec_map[x["s"]]
+        gs["n"] += 1
+        if x["l"] <= 90:
+            gs["n90"] += 1
+        if x["a"]:
+            gs["amt"] += x["a"]
+    rn_sectors = [{"name": k, "n": v["n"], "n90": v["n90"], "amt": round(v["amt"], 2)}
+                  for k, v in sorted(rn_sec_map.items(), key=lambda kv: -kv[1]["n"])]
+    renewals_payload = {
+        "kpi": {
+            "n": len(rn_rows), "n90": len(rn_90), "n12": len(rn_365),
+            "amt": round(sum(x["a"] or 0 for x in rn_rows), 2),
+            "amt12": round(sum(x["a"] or 0 for x in rn_365), 2),
+            "buyers": len({x["b"] for x in rn_rows if x["b"]}),
+            "range_share": round(sum(1 for x in rn_rows if x["k"] == "原文") / len(rn_rows) * 100, 1) if rn_rows else 0,
+        },
+        "months": rn_months, "sectors": rn_sectors, "rows": rn_rows,
+    }
+
+    # ============================================================
+    # New view 5: 供应商竞争集中度 (market concentration by pinmu)
+    # ============================================================
+    conc_sup = defaultdict(lambda: defaultdict(float))
+    conc_cnt = Counter()
+    global_sup = defaultdict(float)
+    conc_skip = re.compile(r"(详见|见附件|结果公告附件|中标结果汇总表)")
+    for r in rows:
+        if r["category"] not in ("中标公告", "成交公告"):
+            continue
+        w = (r.get("winner") or "").strip()
+        v = r.get("win_wan")
+        sp = r["sub_pinmu"]
+        if not w or w in ("-", "—", "无") or conc_skip.search(w) or not v or v <= 0 or sp == "未分类":
+            continue
+        conc_sup[sp][w] += v
+        conc_cnt[sp] += 1
+        global_sup[w] += v
+
+    conc_board = []
+    for sp, d in conc_sup.items():
+        n = conc_cnt[sp]
+        if n < 20:
+            continue
+        vals = sorted(d.values(), reverse=True)
+        total = sum(vals)
+        if total <= 0:
+            continue
+        cr4 = sum(vals[:4]) / total * 100
+        cr10 = sum(vals[:10]) / total * 100
+        hhi = sum((v / total * 100) ** 2 for v in vals)
+        top1_w, top1_amt = max(d.items(), key=lambda kv: kv[1])
+        tier = "高度集中" if cr4 >= 75 else ("较集中" if cr4 >= 50 else ("中度" if cr4 >= 40 else "分散"))
+        conc_board.append({
+            "name": sp, "n": n, "amt": round(total, 2), "suppliers": len(d),
+            "cr4": round(cr4, 1), "cr10": round(cr10, 1), "hhi": round(hhi),
+            "top1": top1_w, "top1_share": round(top1_amt / total * 100, 1),
+            "top1_amt": round(top1_amt, 2), "tier": tier,
+            "top4": [{"name": k, "share": round(v / total * 100, 1), "amt": round(v, 2)}
+                     for k, v in sorted(d.items(), key=lambda kv: -kv[1])[:4]],
+        })
+    conc_board.sort(key=lambda x: -x["amt"])
+    gv = sorted(global_sup.values(), reverse=True)
+    gs = sum(gv)
+    g_cr4 = round(sum(gv[:4]) / gs * 100, 1) if gs else 0
+    g_cr10 = round(sum(gv[:10]) / gs * 100, 1) if gs else 0
+    g_hhi = round(sum((v / gs * 100) ** 2 for v in gv)) if gs else 0
+    conc_dist = [
+        {"bucket": label, "count": sum(1 for x in conc_board if lo <= x["cr4"] < hi)}
+        for lo, hi, label in ((0, 25, "<25%"), (25, 40, "25-40%"), (40, 50, "40-50%"),
+                              (50, 65, "50-65%"), (65, 75, "65-75%"), (75, 100.01, "≥75%"))
+    ]
+    concentration_payload = {
+        "kpi": {
+            "pinmu_n": len(conc_board),
+            "high_n": sum(1 for x in conc_board if x["cr4"] >= 75),
+            "low_n": sum(1 for x in conc_board if x["cr4"] < 40),
+            "avg_suppliers": round(sum(x["suppliers"] for x in conc_board) / len(conc_board), 1) if conc_board else 0,
+            "market_cr4": g_cr4, "market_cr10": g_cr10, "market_hhi": g_hhi,
+            "suppliers": len(gv), "amt": round(gs, 2),
+        },
+        "dist": conc_dist,
+        "high": sorted([x for x in conc_board if x["cr4"] >= 75], key=lambda x: -x["cr4"])[:12],
+        "contested": sorted(conc_board, key=lambda x: -x["suppliers"])[:12],
+        "board": conc_board,
+    }
+
     ledger = [
         {
             "id": r["doc_id"], "cat": r["category"], "title": r["title"], "date": r["publish_date"],
@@ -939,6 +1164,8 @@ def build_payload() -> dict:
         "thresholds": thresholds_payload,
         "agency_board": ag_board,
         "agency_kpi": agency_kpi,
+        "renewals": renewals_payload,
+        "concentration": concentration_payload,
     }
 
 
