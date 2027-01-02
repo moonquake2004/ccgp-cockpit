@@ -487,7 +487,7 @@
         <div class="card-head">
           <div>
             <div class="card-title">项目全生命周期追踪</div>
-            <div class="card-sub">按项目编号聚合招标、更正、中标与终止公告；点击任意行在右侧抽屉查看完整时间轴</div>
+            <div class="card-sub">按项目编号聚合招标、更正、中标与终止公告；默认按「阶段数 → 公告数 → 最新日期」排序，可切换排序；点击任意行在右侧抽屉查看完整时间轴</div>
           </div>
           <button class="icon-btn" onclick="exportLifecycleCSV()">⬇ 导出 CSV</button>
         </div>
@@ -505,6 +505,12 @@
             <option value="货物类">货物类</option>
             <option value="服务类">服务类</option>
             <option value="工程类">工程类</option>
+          </select>
+          <select id="l-sort">
+            <option value="stages">综合排序（阶段数→公告数→最新日期）</option>
+            <option value="date">最新日期（新→旧）</option>
+            <option value="amt">金额（中标或预算，高→低）</option>
+            <option value="cnt">公告数（多→少）</option>
           </select>
         </div>
         <div class="table-wrap"><table class="resp-table" id="tbl-lifecycle"></table></div>
@@ -660,7 +666,7 @@ const esc = s => String(s||'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>
 const shortName = (s, n=13) => s && s.length>n ? s.slice(0,n)+'…' : (s||'—');
 const isDark = () => document.documentElement.getAttribute('data-theme') === 'dark';
 
-document.getElementById('sidebar-meta').innerHTML = `<span class="live-dot"></span><span>${DATA.meta.date_min.slice(5)} ~ ${DATA.meta.date_max.slice(5)} · ${DATA.meta.total} 条</span>`;
+document.getElementById('sidebar-meta').innerHTML = (()=>{const a=DATA.meta.date_min||'',b=DATA.meta.date_max||'';const range=(a.split('-')[0]===b.split('-')[0])?`${a} ~ ${b.slice(5)}`:`${a} ~ ${b}`;return `<span class="live-dot"></span><span>${range} · ${DATA.meta.total} 条</span>`;})();
 const pr = document.getElementById('pill-radar'); if (pr) pr.textContent = DATA.meta.radar_count;
 const pk = document.getElementById('pill-risks'); if (pk) pk.textContent = DATA.meta.risk_count;
 const setPill = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
@@ -941,7 +947,12 @@ function getFilteredLC() {
   const q = document.getElementById('l-q').value.trim().toLowerCase();
   const st = document.getElementById('l-st').value;
   const pt = document.getElementById('l-pt').value;
-  return DATA.lifecycle.filter(r => (!st || r.status===st) && (!pt || r.ptype===pt) && (!q || `${r.title} ${r.code} ${r.buyer} ${r.winner}`.toLowerCase().includes(q)));
+  const sk = document.getElementById('l-sort')?.value || 'stages';
+  const list = DATA.lifecycle.filter(r => (!st || r.status===st) && (!pt || r.ptype===pt) && (!q || `${r.title} ${r.code} ${r.buyer} ${r.winner}`.toLowerCase().includes(q)));
+  if (sk === 'date') list.sort((a,b) => (b.last_date||'').localeCompare(a.last_date||''));
+  else if (sk === 'amt') list.sort((a,b) => ((b.win ?? b.budget ?? -1) - (a.win ?? a.budget ?? -1)));
+  else if (sk === 'cnt') list.sort((a,b) => ((b.notice_count||0)-(a.notice_count||0)) || (b.last_date||'').localeCompare(a.last_date||''));
+  return list;
 }
 function lcShowMore(){ lcLimit += 300; drawLifecycle(false); }
 function drawLifecycle(reset) {
@@ -1460,7 +1471,7 @@ document.getElementById('winner-toggle').addEventListener('click',e=>{ const b=e
 ['risk-q','risk-sec'].forEach(id=>document.getElementById(id).addEventListener(id==='risk-q'?'input':'change',drawRisksTable));
 ['org-fail-q','org-agent-q'].forEach(id=>document.getElementById(id).addEventListener('input',drawOrgsTables));
 ['exp-q','exp-sort'].forEach(id=>document.getElementById(id).addEventListener(id==='exp-q'?'input':'change',drawExpertsTable));
-['l-q','l-st','l-pt'].forEach(id=>document.getElementById(id).addEventListener(id==='l-q'?'input':'change',drawLifecycle));
+['l-q','l-st','l-pt','l-sort'].forEach(id=>document.getElementById(id).addEventListener(id==='l-q'?'input':'change',drawLifecycle));
 ['f-q','f-it'].forEach(id=>document.getElementById(id).addEventListener(id==='f-q'?'input':'change',()=>{ledgerPage=1;drawLedger();}));
 ['sv-pinmu-q','sv-buyer-q','sv-agent-q'].forEach(id=>document.getElementById(id).addEventListener('input',()=>{if(id==='sv-pinmu-q')drawSavingsPinmu();else if(id==='sv-buyer-q')drawSavingsBuyer();else drawSavingsAgent();}));
 ['th-q','th-sec','th-cond'].forEach(id=>document.getElementById(id).addEventListener(id==='th-q'?'input':'change',drawThresholdTable));
