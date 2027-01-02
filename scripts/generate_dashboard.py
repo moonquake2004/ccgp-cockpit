@@ -4,6 +4,7 @@
 import json
 import re
 import sqlite3
+import statistics
 import sys
 from collections import Counter, defaultdict
 from datetime import date, datetime, timedelta
@@ -695,6 +696,191 @@ def build_payload() -> dict:
             "url": ca["win_url"], "winner": ca["winner"],
         })
 
+    # ============================================================
+    # New intelligence: 采购节奏预测 / 门槛×流标率 / 价格趋势 / 废标重招追踪
+    # ============================================================
+    today_dt = datetime.strptime(today, "%Y-%m-%d").date()
+
+    # 1) Buyer × pinmu recurring tender rhythm
+    rhythm_combo = defaultdict(list)
+    for c in code_recs:
+        b, pm, bd = (c.get("buyer") or "").strip(), c.get("pinmu") or "", c.get("bid_date") or ""
+        if not b or not is_valid_buyer(b) or pm == "未分类" or not bd:
+            continue
+        rhythm_combo[(b, pm)].append({
+            "d": bd[:10], "budget": c.get("budget") or 0.0, "win": c.get("win") or 0.0,
+        })
+    rhythm_combos = []
+    for (b, pm), ps in rhythm_combo.items():
+        if len(ps) < 3:
+            continue
+        ds = sorted(x["d"] for x in ps)
+        if ds[-1] < "2026-07-01":
+            continue
+        gaps = []
+        for d1, d2 in zip(ds, ds[1:]):
+            try:
+                g = (datetime.strptime(d2, "%Y-%m-%d") - datetime.strptime(d1, "%Y-%m-%d")).days
+            except Exception:
+                continue
+            if 0 < g <= 365:
+                gaps.append(g)
+        if len(gaps) < 2:
+            continue
+        med = statistics.median(gaps)
+        if not (14 <= med <= 365):
+            continue
+        last_d = datetime.strptime(ds[-1], "%Y-%m-%d").date()
+        next_d = last_d + timedelta(days=round(med))
+        days_until = (next_d - today_dt).days
+        budgets = [x["budget"] for x in ps if x["budget"]]
+        rhythm_combos.append({
+            "buyer": b, "pinmu": pm, "n": len(ps), "interval": round(med),
+            "last_date": ds[-1], "next_date": next_d.isoformat(),
+            "days_until": days_until, "overdue": 1 if days_until < 0 else 0,
+            "avg_budget": round(sum(budgets) / len(budgets), 1) if budgets else None,
+            "total_win": round(sum(x["win"] for x in ps), 1),
+        })
+    rhythm_combos.sort(key=lambda x: (1 if x["days_until"] < 0 else 0, abs(x["days_until"]), -x["n"]))
+    rhythm_months = []
+    rh_month_map = defaultdict(lambda: Counter())
+    for r in rows:
+        d = r.get("publish_date") or ""
+        if r["category"] in TENDER_CATS and d.startswith("2026-"):
+            rh_month_map[d[:7]][r["sector"]] += 1
+    for m in [f"2026-{i:02d}" for i in range(1, 13)]:
+        mc = rh_month_map.get(m, Counter())
+        rhythm_months.append({
+            "month": m[5:] + "月", "total": sum(mc.values()),
+            "部委/机关/其他": mc.get("部委/机关/其他", 0), "高校": mc.get("高校", 0),
+            "科研院所": mc.get("科研院所", 0), "医院": mc.get("医院", 0),
+        })
+    rhythm_upcoming90 = sum(1 for x in rhythm_combos if 0 <= x["days_until"] <= 90)
+    rhythm_payload = {
+        "kpi": {
+            "combos": len(rhythm_combos), "upcoming90": rhythm_upcoming90,
+            "overdue": sum(1 for x in rhythm_combos if x["days_until"] < 0),
+            "buyers": len({x["buyer"] for x in rhythm_combos}),
+            "peak_month": max(rhythm_months, key=lambda x: x["total"])["month"] if rhythm_months else "—",
+        },
+        "combos": rhythm_combos,
+        "months": rhythm_months,
+    }
+
+    # 2) Price trend by official sub-pinmu (monthly median contract amount)
+    pt_months = [f"2026-{i:02d}" for i in range(1, 13)]
+    pt_raw = defaultdict(lambda: defaultdict(list))
+    for r in rows:
+        d = r.get("publish_date") or ""
+        w = r.get("win_wan")
+        pm = r.get("sub_pinmu") or "未分类"
+        if r["category"] in ("中标公告", "成交公告") and w and 0 < w < 100000 and pm != "未分类" and d.startswith("2026-"):
+            pt_raw[pm][d[:7]].append(w)
+    pt_items = []
+    for pm, mmap in pt_raw.items():
+        all_vals = [v for vs in mmap.values() for v in vs]
+        n = len(all_vals)
+        active_months = sum(1 for vs in mmap.values() if len(vs) >= 2)
+        if n < 30 or active_months < 8:
+            continue
+        q3 = [v for m in ("2026-07", "2026-08", "2026-09") for v in mmap.get(m, [])]
+        q4 = [v for m in ("2026-10", "2026-11", "2026-12") for v in mmap.get(m, [])]
+        if not q3 or not q4:
+            continue
+        q3m, q4m = statistics.median(q3), statistics.median(q4)
+        chg = round((q4m - q3m) / q3m * 100, 1) if q3m else None
+        series = []
+        for m in pt_months:
+            vs = mmap.get(m, [])
+            series.append({
+                "m": m[5:] + "月", "n": len(vs),
+                "med": round(statistics.median(vs), 1) if vs else None,
+                "avg": round(sum(vs) / len(vs), 1) if vs else None,
+            })
+        pt_items.append({
+            "pinmu": pm, "n": n, "total_wan": round(sum(all_vals), 1),
+            "med_win": round(statistics.median(all_vals), 1),
+            "q3_med": round(q3m, 1), "q4_med": round(q4m, 1), "chg_pct": chg,
+            "series": series,
+        })
+    pt_items.sort(key=lambda x: -x["n"])
+    pt_with_chg = [x for x in pt_items if x["chg_pct"] is not None]
+    pt_max_up = max(pt_with_chg, key=lambda x: x["chg_pct"]) if pt_with_chg else None
+    pt_max_down = min(pt_with_chg, key=lambda x: x["chg_pct"]) if pt_with_chg else None
+    price_trend_payload = {
+        "kpi": {
+            "n": len(pt_items),
+            "up": sum(1 for x in pt_with_chg if x["chg_pct"] >= 10),
+            "down": sum(1 for x in pt_with_chg if x["chg_pct"] <= -10),
+            "max_up": {"pinmu": pt_max_up["pinmu"], "chg": pt_max_up["chg_pct"]} if pt_max_up else None,
+            "max_down": {"pinmu": pt_max_down["pinmu"], "chg": pt_max_down["chg_pct"]} if pt_max_down else None,
+        },
+        "months": pt_months,
+        "items": pt_items,
+    }
+
+    # 3) Threshold conditions vs project failure (built from threshold rows below)
+    # 4) Retender-after-failure funnel (from project groups)
+    fail_projects = retendered = won_after = 0
+    ret_gaps = []
+    ret_rows = []
+    code_rec_map = {c["code"]: c for c in code_recs}
+    for code, items in pgroups.items():
+        items_s = sorted(items, key=lambda x: (x.get("publish_date") or "", x.get("doc_id") or ""))
+        fail_ev = [x for x in items_s if re.search(r"(废标|终止|流标|取消|失败)", x.get("title") or "")]
+        if not fail_ev:
+            continue
+        fail_projects += 1
+        first_fail = fail_ev[0].get("publish_date") or ""
+        after_t = [x for x in items_s if (x.get("publish_date") or "") > first_fail and x["category"] in TENDER_CATS]
+        after_w = [x for x in items_s if (x.get("publish_date") or "") > first_fail and x["category"] in ("中标公告", "成交公告")]
+        if not after_t:
+            continue
+        retendered += 1
+        first_ret = after_t[0].get("publish_date") or ""
+        gap = None
+        try:
+            gap = (datetime.strptime(first_ret[:10], "%Y-%m-%d") - datetime.strptime(first_fail[:10], "%Y-%m-%d")).days
+            if 0 <= gap <= 365:
+                ret_gaps.append(gap)
+        except Exception:
+            pass
+        if after_w:
+            won_after += 1
+            outcome = "已重招中标"
+        else:
+            last_fail = max((x.get("publish_date") or "") for x in fail_ev)
+            after_fail2 = any((x.get("publish_date") or "") > first_ret and re.search(r"(废标|终止|流标|取消|失败)", x.get("title") or "") for x in items_s)
+            outcome = "再次废标/终止" if after_fail2 else "重招招标中"
+        rec = code_rec_map.get(code, {})
+        ret_rows.append({
+            "code": code, "title": rec.get("title") or items_s[0].get("title") or "",
+            "buyer": rec.get("buyer") or next((x.get("buyer") for x in items_s if x.get("buyer")), ""),
+            "pinmu": rec.get("pinmu") or next((x.get("sub_pinmu") for x in items_s if x.get("sub_pinmu")), "未分类"),
+            "first_fail": first_fail, "fail_cnt": len(fail_ev),
+            "ret_cnt": len(after_t), "first_retender": first_ret, "gap_days": gap,
+            "outcome": outcome, "won": 1 if after_w else 0,
+            "win": rec.get("win"), "winner": rec.get("winner") or "",
+            "savings": rec.get("rate"), "last_date": items_s[-1].get("publish_date") or "",
+        })
+    ret_rows.sort(key=lambda x: (x["first_retender"] or "", x["code"]), reverse=True)
+    retender_payload = {
+        "kpi": {
+            "fail_projects": fail_projects, "retendered": retendered,
+            "retender_rate": round(retendered / fail_projects * 100, 1) if fail_projects else 0,
+            "won_after": won_after,
+            "win_rate": round(won_after / retendered * 100, 1) if retendered else 0,
+            "med_gap": round(statistics.median(ret_gaps), 1) if ret_gaps else None,
+            "gap_n": len(ret_gaps),
+        },
+        "funnel": [
+            {"stage": "废标/终止项目", "n": fail_projects},
+            {"stage": "再次发布招标", "n": retendered},
+            {"stage": "重招后中标/成交", "n": won_after},
+        ],
+        "rows": ret_rows,
+    }
+
     sv_pairs = [c for c in code_recs if c["rate"] is not None]
     sv_rates = [c["rate"] for c in sv_pairs]
     sv_total_budget = sum(c["budget"] for c in sv_pairs)
@@ -934,6 +1120,61 @@ def build_payload() -> dict:
         for k, v in th_pm.items() if v["n"] >= 15
     ], key=lambda x: -x["n"])[:40]
 
+    # Threshold conditions vs settled project outcome (project-level dedup)
+    th_flags_by_code = defaultdict(int)
+    for x in th_rows:
+        if is_valid_code(x.get("c") or ""):
+            th_flags_by_code[x["c"].strip()] |= x["f"]
+    TH_COND = [("专门面向中小企业", 0), ("接受联合体", 1), ("接受采购进口", 2), ("不接受进口", 3),
+               ("特定资格要求", 4), ("信用记录要求", 5)]
+    th_out_raw = defaultdict(lambda: {"n": 0, "win_only": 0, "fail_only": 0, "both": 0})
+    th_overall = {"n": 0, "fail_only": 0, "both": 0, "win_only": 0}
+    for code, mask in th_flags_by_code.items():
+        items = pgroups.get(code)
+        if not items:
+            continue
+        win = any(x["category"] in ("中标公告", "成交公告") for x in items)
+        fail = any(re.search(r"(废标|终止|流标|取消|失败)", x.get("title") or "") for x in items)
+        if not win and not fail:
+            continue
+        if win and fail:
+            kind = "both"
+        elif win:
+            kind = "win_only"
+        else:
+            kind = "fail_only"
+        th_overall["n"] += 1
+        th_overall[kind] += 1
+        buckets = [idx for _, idx in TH_COND if mask & (1 << idx)]
+        if not buckets:
+            buckets = [-1]
+        for idx in buckets:
+            g = th_out_raw[idx]
+            g["n"] += 1
+            g[kind] += 1
+
+    def _th_out_item(name, g, is_base=False):
+        n = g["n"] or 1
+        return {
+            "name": name, "n": g["n"], "is_base": 1 if is_base else 0,
+            "win_only": g["win_only"], "fail_only": g["fail_only"], "both": g["both"],
+            "fail_only_rate": round(g["fail_only"] / n * 100, 1),
+            "fail_any_rate": round((g["fail_only"] + g["both"]) / n * 100, 1),
+            "settled_rate": round((g["win_only"] + g["both"]) / n * 100, 1),
+            "lift": round((g["fail_only"] / n * 100) - (th_overall["fail_only"] / (th_overall["n"] or 1) * 100), 1),
+        }
+
+    th_out_rows = [_th_out_item("无上述门槛", th_out_raw[-1], is_base=True)] if th_out_raw.get(-1) else []
+    th_out_rows += [_th_out_item(name, th_out_raw[idx]) for name, idx in TH_COND if th_out_raw.get(idx)]
+    thresholds_outcomes = {
+        "overall": {
+            "n": th_overall["n"],
+            "fail_only_rate": round(th_overall["fail_only"] / (th_overall["n"] or 1) * 100, 1),
+            "fail_any_rate": round((th_overall["fail_only"] + th_overall["both"]) / (th_overall["n"] or 1) * 100, 1),
+        },
+        "rows": th_out_rows,
+    }
+
     thresholds_payload = {
         "kpi": {
             "n": th_tot["n"], "sme_pct": _pct("sme"), "joint_pct": _pct("joint"),
@@ -943,6 +1184,7 @@ def build_payload() -> dict:
         "sectors": th_sector_rows,
         "pinmus": th_pinmu_rows,
         "rows": th_rows,
+        "outcomes": thresholds_outcomes,
     }
 
     # ============================================================
@@ -1283,6 +1525,9 @@ def build_payload() -> dict:
         "agency_kpi": agency_kpi,
         "renewals": renewals_payload,
         "concentration": concentration_payload,
+        "rhythm": rhythm_payload,
+        "price_trend": price_trend_payload,
+        "retender": retender_payload,
     }
 
 
