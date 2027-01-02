@@ -21,6 +21,16 @@ IT_KEYWORDS = (
 )
 
 
+def is_valid_code(code: str) -> bool:
+    """Reject CCGP placeholder/truncated project codes such as '/', '2026-', 'ZKGSF'."""
+    c = (code or "").strip()
+    if len(c) < 5 or not re.search(r"\d", c):
+        return False
+    if c.endswith("-") or set(c) <= set("/-—_ "):
+        return False
+    return True
+
+
 def parse_top_type(pinmu: str, title: str) -> str:
     first = (pinmu or "").split(",")[0].strip()
     if first.startswith("货物"):
@@ -74,7 +84,7 @@ def build_payload() -> dict:
     budget_by_code = {}
     for r in rows:
         code = (r.get("project_code") or "").strip()
-        if code and r.get("budget_wan") and r["category"] == "公开招标":
+        if is_valid_code(code) and r.get("budget_wan") and r["category"] == "公开招标":
             budget_by_code.setdefault(code, r["budget_wan"])
 
     for r in rows:
@@ -348,7 +358,7 @@ def build_payload() -> dict:
     pgroups = defaultdict(list)
     for r in rows:
         code = (r.get("project_code") or "").strip()
-        if code:
+        if is_valid_code(code):
             pgroups[code].append(r)
     lifecycle = []
     for code, items in pgroups.items():
@@ -517,7 +527,7 @@ def build_payload() -> dict:
     code_agg = {}
     for r in rows:
         code = (r.get("project_code") or "").strip()
-        if not code:
+        if not is_valid_code(code):
             continue
         ca = code_agg.get(code)
         if ca is None:
@@ -845,7 +855,8 @@ def build_payload() -> dict:
         cat = r["category"]
         if cat not in RN_CATS:
             continue
-        code = (r.get("project_code") or "").strip() or ("D" + r["doc_id"])
+        raw_code = (r.get("project_code") or "").strip()
+        code = raw_code if is_valid_code(raw_code) else ("D" + r["doc_id"])
         dp = config.DETAIL_DIR / f"{r['doc_id']}.html"
         if not dp.exists():
             continue
@@ -1157,7 +1168,7 @@ def build_payload() -> dict:
         "experts": experts,
         "network": network,
         "radar": radar,
-        "lifecycle": lifecycle[:600],
+        "lifecycle": [{k: v for k, v in x.items() if k != "events"} for x in lifecycle],
         "companies": companies,
         "ledger": ledger,
         "savings": savings_payload,

@@ -508,6 +508,7 @@
           </select>
         </div>
         <div class="table-wrap"><table class="resp-table" id="tbl-lifecycle"></table></div>
+        <div id="lc-more" style="padding:12px 4px;font-size:12.5px;color:var(--text-muted);display:flex;align-items:center;gap:12px;flex-wrap:wrap"></div>
       </div>
     </section>
 
@@ -935,14 +936,18 @@ window.openRadarItem = id => {
   </div><a href="${esc(r.url)}" target="_blank" rel="noopener" class="icon-btn" style="display:inline-block;text-decoration:none">查看原文公告 ↗</a>`);
 };
 
+let lcLimit = 150;
 function getFilteredLC() {
   const q = document.getElementById('l-q').value.trim().toLowerCase();
   const st = document.getElementById('l-st').value;
   const pt = document.getElementById('l-pt').value;
   return DATA.lifecycle.filter(r => (!st || r.status===st) && (!pt || r.ptype===pt) && (!q || `${r.title} ${r.code} ${r.buyer} ${r.winner}`.toLowerCase().includes(q)));
 }
-function drawLifecycle() {
-  const rows = getFilteredLC().slice(0, 150);
+function lcShowMore(){ lcLimit += 300; drawLifecycle(false); }
+function drawLifecycle(reset) {
+  if (reset !== false) lcLimit = 150;
+  const all = getFilteredLC();
+  const rows = all.slice(0, lcLimit);
   const stCls = s => s==='已中标'?'b-win':(s==='已终止'?'b-fail':(s==='已更正'?'b-corr':'b-bid'));
   document.getElementById('tbl-lifecycle').innerHTML = `<thead><tr><th>项目编号</th><th>状态</th><th>类型</th><th>项目名称</th><th>采购人</th><th>中标人</th><th style="text-align:right">预算(万)</th><th style="text-align:right">中标(万)</th><th style="text-align:right">节资率</th><th>最新日期</th></tr></thead><tbody>` +
     rows.map(r => `<tr class="clickable" onclick="openLC('${esc(r.code)}')">
@@ -957,6 +962,11 @@ function drawLifecycle() {
       <td data-label="节资率" class="nw" style="text-align:right">${r.savings!=null?r.savings+'%':'—'}</td>
       <td data-label="最新日期" class="nw">${esc(r.last_date)}</td>
     </tr>`).join('') + `</tbody>`;
+  const more = document.getElementById('lc-more');
+  if (more) {
+    more.innerHTML = `共 ${all.length.toLocaleString()} 个项目，当前显示 ${rows.length.toLocaleString()} 个` +
+      (all.length > rows.length ? ` <button class="icon-btn" onclick="lcShowMore()">加载更多（+300）</button>` : '');
+  }
 }
 window.exportLifecycleCSV=()=>downloadCSV(`CCGP项目全生命周期_${DATA.meta.today}.csv`,['项目编号','状态','类型','项目名称','采购人','中标人','预算(万)','中标(万)','节资率(%)','最新日期'],getFilteredLC().map(r=>[r.code,r.status,r.ptype,r.title,r.buyer,r.winner,r.budget,r.win,r.savings,r.last_date]));
 
@@ -1095,10 +1105,14 @@ window.openExpert = name => {
 };
 window.openLC = code => {
   const r=DATA.lifecycle.find(x=>x.code===code); if(!r) return;
+  const evs = DATA.ledger.filter(x => x.code === code).map(x => ({
+    cat: x.cat, title: x.title, date: x.date, amt: (x.win != null ? x.win : x.budget),
+    winner: x.winner, open_dt: x.open, url: x.url
+  })).sort((a,b) => a.date < b.date ? -1 : (a.date > b.date ? 1 : 0));
   const evCls = c => (c==='中标公告'||c==='成交公告')?'is-win':(c==='更正公告'?'is-corr':'');
   const tagCls = c => (c==='中标公告'||c==='成交公告')?'b-win':(c==='更正公告'?'b-corr':'b-bid');
   const body = `<div style="margin-bottom:14px;font-size:13px;color:var(--text-muted)">采购人：<strong>${esc(r.buyer||'—')}</strong> · 状态：<strong>${esc(r.status)}</strong> · 类型：<strong>${esc(r.ptype)}</strong></div><div class="tl-wrap">` +
-    r.events.map(ev=>`<div class="tl-item ${evCls(ev.cat)}">
+    evs.map(ev=>`<div class="tl-item ${evCls(ev.cat)}">
       <div style="display:flex;justify-content:space-between;margin-bottom:4px"><span class="badge ${tagCls(ev.cat)}">${esc(ev.cat)}</span><span style="font-size:12px;color:var(--text-muted)">${esc(ev.date)}</span></div>
       ${ev.amt!=null?`<div>金额：<span class="amt-hl">${fmtWan(ev.amt)}</span></div>`:''}
       ${ev.winner?`<div>中标人：<span class="winner-hl">${esc(ev.winner)}</span></div>`:''}
