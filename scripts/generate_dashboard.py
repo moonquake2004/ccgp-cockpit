@@ -31,6 +31,76 @@ def is_valid_code(code: str) -> bool:
     return True
 
 
+RE_CJK = re.compile(r"[\u4e00-\u9fa5]")
+RE_BAD_WINNER = re.compile(r"(详见|见附件|汇总表|结果公告|名单详见|入围供应商清单|其他补充事宜|详见下表|附件)")
+
+
+def is_valid_buyer(name: str) -> bool:
+    """Anonymised placeholder buyer codes (zycgr..., SPD, QYZC-...) have no CJK characters."""
+    b = (name or "").strip()
+    return bool(b and RE_CJK.search(b))
+
+
+def is_valid_winner(name: str) -> bool:
+    w = (name or "").strip()
+    if not w or w in ("-", "—", "无", "/", "详见公告"):
+        return False
+    if RE_BAD_WINNER.search(w):
+        return False
+    return True
+
+
+FAIL_REASON_RULES = [
+    ("有效投标不足三家", re.compile(
+        r"(?:有效)?(?:投标人?|供应商|响应人|投标单位|递交投标文件).{0,10}?(?:不足|少于|未达)(?:三家|3家)"
+        r"|不足三家|不足3家|无(?:有效)?(?:投标人|供应商|投标)|未收到.{0,6}响应")),
+    ("资格/符合性审查未通过", re.compile(
+        r"(?:符合性|资格性?|资格条件).{0,10}?(?:审查|不通过|未通过|不合格|不符)"
+        r"|通过(?:符合性|资格性?)?审查.{0,10}?(?:不足|少于)|未通过.{0,6}审查")),
+    ("采购需求/任务变更取消", re.compile(
+        r"(?:采购需求|采购任务|采购计划|项目).{0,8}?(?:变更|调整|取消|撤销)"
+        r"|重大变故|不再采购|取消(?:本次)?采购|因故(?:终止|取消)|预算安排调整")),
+    ("报价/最高限价问题", re.compile(
+        r"(?:报价|投标报价).{0,8}?(?:超过|超出|高于).{0,10}?(?:预算|限价)"
+        r"|超(?:过)?(?:预算|最高限价)|最高限价.{0,8}?(?:不足|低于)|报价.{0,4}(?:超|无效)|超过采购预算")),
+    ("质疑投诉/程序问题", re.compile(
+        r"(?:因|受到|收到).{0,6}(?:质疑|投诉)|(?:质疑|投诉).{0,4}(?:成立|处理|事项|答复)"
+        r"|质疑.{0,4}导致|投诉处理|招标文件.{0,10}?(?:歧义|错误|缺陷)|存在.{0,4}(?:歧义|错误)")),
+]
+FAIL_REASON_NAMES = [x[0] for x in FAIL_REASON_RULES] + ["其他/未说明"]
+
+
+def detail_plain_text(html: str) -> str:
+    h = re.sub(r"<script[^>]*>.*?</script>", " ", html, flags=re.S | re.I)
+    h = re.sub(r"<style[^>]*>.*?</style>", " ", h, flags=re.S | re.I)
+    return re.sub(r"\s+", "", unescape(re.sub(r"<[^>]+>", " ", h)))
+
+
+def extract_fail_reason(doc_id: str):
+    """Identify why a notice was cancelled/failed from its detail HTML; returns (label, snippet)."""
+    p = config.DETAIL_DIR / f"{doc_id}.html"
+    if not p.exists():
+        return "其他/未说明", ""
+    txt = detail_plain_text(p.read_text(encoding="utf-8", errors="ignore"))
+    m = re.search(r"(?:项目)?(?:废标|流标|终止|失败)的?原因[：:]?(.{2,140})", txt)
+    if m:
+        sec = re.split(r"(?:三、|三\.|其他补充事宜|凡对本次公告|联系方式)", m.group(1))[0]
+        sec = sec.strip("：: ，。;；")[:80]
+    else:
+        sec = ""
+    hay = sec if sec else txt
+    label = None
+    for name, pat in FAIL_REASON_RULES:
+        mm = pat.search(hay)
+        if mm:
+            label = name
+            snippet = sec if sec else mm.group(0)[:60]
+            break
+    if label is None:
+        return "其他/未说明", sec if sec else ""
+    return label, snippet[:80]
+
+
 def parse_top_type(pinmu: str, title: str) -> str:
     first = (pinmu or "").split(",")[0].strip()
     if first.startswith("货物"):
@@ -139,7 +209,7 @@ def build_payload() -> dict:
     b_cnt, b_amt = Counter(), defaultdict(float)
     for r in rows:
         b = (r.get("buyer") or "").strip()
-        if not b:
+        if not b or not is_valid_buyer(b):
             continue
         b_cnt[b] += 1
         amt = r.get("win_wan") if r["category"] in ("中标公告", "成交公告") else r.get("budget_wan")
@@ -158,7 +228,7 @@ def build_payload() -> dict:
         if r["category"] not in ("中标公告", "成交公告"):
             continue
         w = (r.get("winner") or "").strip()
-        if not w:
+        if not w or not is_valid_winner(w):
             continue
         w_cnt[w] += 1
         if r.get("win_wan"):
@@ -311,22 +381,40 @@ def build_payload() -> dict:
     # Risks & Failed bids (废标/终止/流标 + 更正/延期/变更)
     risks = []
     fail_buyer_cnt = Counter()
+    fail_reason_cnt = Counter()
     for r in rows:
         t = r.get("title") or ""
         is_fail = 1 if re.search(r"(废标|终止|流标|取消|失败)", t) else 0
         is_corr = 1 if (r["category"] == "更正公告" or re.search(r"(更正|延期|变更)", t)) else 0
         if not is_fail and not is_corr:
             continue
-        if is_fail and r.get("buyer"):
+        if is_fail and r.get("buyer") and is_valid_buyer(r["buyer"]):
             fail_buyer_cnt[r["buyer"]] += 1
+        reason, snippet = extract_fail_reason(r["doc_id"]) if is_fail else ("", "")
+        if is_fail:
+            fail_reason_cnt[reason or "其他/未说明"] += 1
         risks.append({
             "cat": r["category"], "title": t, "buyer": r.get("buyer") or "",
             "sector": r["sector"], "pinmu": r["sub_pinmu"],
             "kind": "废标/终止/流标" if is_fail else "更正/延期/变更",
             "is_fail": is_fail,
+            "reason": reason, "snippet": snippet,
             "date": r["publish_date"], "url": r["url"],
         })
     top_fail_buyers = [{"name": k, "count": v} for k, v in fail_buyer_cnt.most_common(12)]
+    fail_total = sum(fail_reason_cnt.values())
+    fail_reason_cats = [
+        {"name": k, "count": fail_reason_cnt[k], "pct": round(fail_reason_cnt[k] / fail_total * 100, 1) if fail_total else 0}
+        for k in FAIL_REASON_NAMES if fail_reason_cnt.get(k)
+    ]
+    fail_reason_cats.sort(key=lambda x: (x["name"] == "其他/未说明", -x["count"]))
+    fail_reason_payload = {
+        "total": fail_total,
+        "labeled": fail_total - fail_reason_cnt.get("其他/未说明", 0),
+        "labeled_pct": round((fail_total - fail_reason_cnt.get("其他/未说明", 0)) / fail_total * 100, 1) if fail_total else 0,
+        "cats": fail_reason_cats,
+        "top_buyers": top_fail_buyers,
+    }
 
     # Pricing benchmark by sub_pinmu (for 智能报价与对手)
     pinmu_bench_raw = defaultdict(lambda: {"wins": [], "budgets": [], "savings": [], "winners": Counter()})
@@ -340,7 +428,7 @@ def build_payload() -> dict:
             pinmu_bench_raw[pm]["budgets"].append(r["budget_wan"])
         if r.get("saving_rate") is not None and 0 <= r["saving_rate"] <= 60:
             pinmu_bench_raw[pm]["savings"].append(r["saving_rate"])
-        if r.get("winner"):
+        if r.get("winner") and is_valid_winner(r["winner"]):
             pinmu_bench_raw[pm]["winners"][r["winner"]] += 1
     pricing_bench = sorted([
         {
@@ -368,24 +456,41 @@ def build_payload() -> dict:
         has_corr = "更正公告" in cats
         has_win = any(c in cats for c in ("中标公告", "成交公告"))
         is_term = any(re.search(r"(废标|终止|流标|取消|失败)", x.get("title") or "") for x in items_s)
-        if is_term:
-            status = "已终止"
-        elif has_win:
+        partial_term = 1 if (has_win and is_term) else 0
+        if has_win:
             status = "已中标"
+        elif is_term:
+            status = "已终止"
         elif has_corr:
             status = "已更正"
         else:
             status = "招标中"
-        budget = next((x["budget_wan"] for x in items_s if x.get("budget_wan")), None)
-        win = next((x["win_wan"] for x in reversed(items_s) if x.get("win_wan")), None)
+        budgets = [x["budget_wan"] for x in items_s if x.get("budget_wan") and x["budget_wan"] > 0]
+        budget = max(budgets) if budgets else None
+        win_vals = [x["win_wan"] for x in items_s if x["category"] in ("中标公告", "成交公告") and x.get("win_wan") and x["win_wan"] > 0]
+        win = sum(win_vals) if win_vals else None
+        win_by_supplier = defaultdict(float)
+        for x in items_s:
+            if x["category"] in ("中标公告", "成交公告") and x.get("winner") and is_valid_winner(x["winner"]):
+                win_by_supplier[x["winner"]] += x.get("win_wan") or 0
+        ranked_sup = sorted(win_by_supplier.items(), key=lambda kv: -kv[1])
+        if len(ranked_sup) > 1:
+            winner_disp = f"{ranked_sup[0][0]} 等{len(ranked_sup)}家"
+        elif ranked_sup:
+            winner_disp = ranked_sup[0][0]
+        else:
+            winner_disp = ""
         savings = round((budget - win) / budget * 100, 2) if (budget and win and 0 < win <= budget * 1.05) else None
         lifecycle.append({
             "code": code,
             "title": items_s[0]["title"],
             "status": status,
+            "partial_term": partial_term,
             "ptype": items_s[0]["top_type"],
             "buyer": next((x["buyer"] for x in items_s if x.get("buyer")), ""),
-            "winner": next((x["winner"] for x in reversed(items_s) if x.get("winner")), ""),
+            "winner": winner_disp,
+            "top_supplier": ranked_sup[0][0] if ranked_sup else "",
+            "winners_n": len(ranked_sup),
             "budget": round(budget, 2) if budget is not None else None,
             "win": round(win, 2) if win is not None else None,
             "savings": savings,
@@ -444,7 +549,7 @@ def build_payload() -> dict:
     comp_raw = defaultdict(lambda: {"types": Counter(), "count": 0, "total_wan": 0.0, "discs": []})
     for r in rows:
         w = (r.get("winner") or "").strip()
-        if not w or r["category"] not in ("中标公告", "成交公告"):
+        if not w or not is_valid_winner(w) or r["category"] not in ("中标公告", "成交公告"):
             continue
         cr = comp_raw[w]
         cr["types"][r["top_type"]] += 1
@@ -471,7 +576,7 @@ def build_payload() -> dict:
     bpref_raw = defaultdict(lambda: {"proj": 0, "win": 0, "term": 0, "cycles": [], "discs": [], "winners": Counter()})
     for p in lifecycle:
         b = (p.get("buyer") or "").strip()
-        if not b:
+        if not b or not is_valid_buyer(b):
             continue
         bp = bpref_raw[b]
         bp["proj"] += 1
@@ -479,8 +584,8 @@ def build_payload() -> dict:
             bp["win"] += 1
         elif p["status"] == "已终止":
             bp["term"] += 1
-        if p["winner"]:
-            bp["winners"][p["winner"]] += 1
+        if p.get("top_supplier"):
+            bp["winners"][p["top_supplier"]] += 1
         if p["code"] in code_disc:
             bp["discs"].append(code_disc[p["code"]])
         bid_dates = [ev["date"] for ev in p["events"] if ev["cat"] in ("公开招标", "询价公告", "竞争性谈判", "资格预审") and ev.get("date")]
@@ -633,7 +738,7 @@ def build_payload() -> dict:
         return out[:limit]
 
     sv_by_pinmu = _group_savings(lambda c: c["pinmu"] if c["pinmu"] != "未分类" else "", 5, 40)
-    sv_by_buyer = _group_savings(lambda c: c["buyer"], 5, 40)
+    sv_by_buyer = _group_savings(lambda c: c["buyer"] if is_valid_buyer(c["buyer"]) else "", 5, 40)
     sv_by_agent = _group_savings(
         lambda c: c["agent"] if c["agent"] not in ("", "详见公告正文", "详见公告", "无", "-") else "", 8, 30)
 
@@ -1102,7 +1207,7 @@ def build_payload() -> dict:
     ]
 
     ss_rows = [r for r in rows if r["category"] == "单一来源"]
-    ss_buyer_cnt = Counter(r["buyer"] for r in ss_rows if r.get("buyer"))
+    ss_buyer_cnt = Counter(r["buyer"] for r in ss_rows if r.get("buyer") and is_valid_buyer(r["buyer"]))
     single_source = {
         "total": len(ss_rows),
         "top_buyers": [{"name": k, "count": v} for k, v in ss_buyer_cnt.most_common(12)],
@@ -1148,6 +1253,7 @@ def build_payload() -> dict:
             "dec_count": sum(1 for r in rows if (r.get("publish_date") or "").startswith("2026-12")),
         },
         "risks": risks,
+        "fail_reasons": fail_reason_payload,
         "top_fail_buyers": top_fail_buyers,
         "pricing_bench": pricing_bench,
         "discount_stats": discount_stats,

@@ -327,7 +327,7 @@
         <div class="table-wrap"><table class="resp-table" id="tbl-comp"></table></div>
       </div>
       <div class="card">
-        <div class="card-head"><div><div class="card-title">采购人偏好与粘性识别（项目数 ≥ 2）</div><div class="card-sub">识别流标率、平均采购周期、平均折扣以及单一供应商集中度（占比 ≥50% 且中标 ≥2 次标为高粘性）</div></div></div>
+        <div class="card-head"><div><div class="card-title">采购人偏好与粘性识别（项目数 ≥ 2）</div><div class="card-sub">识别流标率、平均采购周期、平均折扣以及单一供应商集中度（占比 ≥50% 且中标 ≥2 次标为高粘性）；点击采购人名称查看完整画像档案</div></div></div>
         <div class="filters">
           <input type="text" id="bpref-q" placeholder="搜索采购人名称或高频中标人...">
           <select id="bpref-sticky" style="max-width:160px">
@@ -434,13 +434,18 @@
     <section class="view" id="view-risks">
       <div class="kpi-grid" id="kpi-risks"></div>
       <div class="card">
+        <div class="card-head"><div><div class="card-title">废标 / 流标原因分布（详情文本规则识别）</div><div class="card-sub">从 3,000+ 份废标/终止/流标公告详情中提取原因，识别不足三家、资格/符合性审查未通过、需求变更、报价超限价、质疑程序等主因；未写明原因的归入“其他/未说明”</div></div></div>
+        <div class="chart-box" id="chart-fail-reason"></div>
+      </div>
+      <div class="card" style="margin-top:16px">
         <div class="card-head">
-          <div><div class="card-title">废标 / 终止 / 流标与更正预警明细</div><div class="card-sub">识别高流标风险单位与常见变更节点</div></div>
+          <div><div class="card-title">废标 / 终止 / 流标与更正预警明细</div><div class="card-sub">支持按废标原因、板块筛选；点击采购单位查看其完整采购画像</div></div>
           <div class="seg-group" id="risk-toggle"><button class="seg-btn active" data-mode="all">全部预警</button><button class="seg-btn" data-mode="fail">仅废标/流标</button></div>
         </div>
         <div class="filters">
-          <input type="text" id="risk-q" placeholder="搜索项目名称 / 采购单位 / 预警类型...">
-          <select id="risk-sec"><option value="">全部板块</option><option value="部委/机关">部委/机关</option><option value="高校">高校</option><option value="科研院所">科研院所</option><option value="医院">医院</option><option value="其他">其他</option></select>
+          <input type="text" id="risk-q" placeholder="搜索项目名称 / 采购单位 / 预警类型 / 原因...">
+          <select id="risk-reason"><option value="">全部原因</option><option value="有效投标不足三家">有效投标不足三家</option><option value="资格/符合性审查未通过">资格/符合性审查未通过</option><option value="采购需求/任务变更取消">采购需求/任务变更取消</option><option value="报价/最高限价问题">报价/最高限价问题</option><option value="质疑投诉/程序问题">质疑投诉/程序问题</option><option value="其他/未说明">其他/未说明</option></select>
+          <select id="risk-sec"><option value="">全部板块</option><option value="部委/机关/其他">部委/机关/其他</option><option value="高校">高校</option><option value="科研院所">科研院所</option><option value="医院">医院</option></select>
           <span id="risk-cnt" style="font-size:12px;color:var(--text-muted)"></span>
         </div>
         <div class="table-wrap"><table class="resp-table" id="tbl-risks"></table></div>
@@ -487,7 +492,7 @@
         <div class="card-head">
           <div>
             <div class="card-title">项目全生命周期追踪</div>
-            <div class="card-sub">按项目编号聚合招标、更正、中标与终止公告；默认按最新日期从新到旧排序，可切换其他排序方式；点击任意行在右侧抽屉查看完整时间轴</div>
+            <div class="card-sub">按项目编号聚合招标、更正、中标与终止公告；预算取项目最高预算、中标金额按各包/各轮中标公告累计；同一项目既有中标又有废标/终止时标记“部分终止”；默认按最新日期从新到旧排序；点击任意行查看完整时间轴</div>
           </div>
           <button class="icon-btn" onclick="exportLifecycleCSV()">⬇ 导出 CSV</button>
         </div>
@@ -537,7 +542,7 @@
         </div>
       </div>
       <div class="card" style="margin-top:16px">
-        <div class="card-head"><div><div class="card-title">高频废标 / 终止采购单位 Top 12</div><div class="card-sub">投标前重点复核资格门槛与评分细则</div></div></div>
+        <div class="card-head"><div><div class="card-title">高频废标 / 终止采购单位 Top 12</div><div class="card-sub">投标前重点复核资格门槛与评分细则；点击采购单位查看画像档案</div></div></div>
         <div class="filters"><input type="text" id="org-fail-q" placeholder="搜索采购单位名称..."></div>
         <div class="table-wrap"><table class="resp-table" id="tbl-fail-buyers"></table></div>
       </div>
@@ -644,17 +649,17 @@ const PALETTE = ['#4f67d4', '#2f8a7d', '#c48a3a', '#be5a69', '#6f5ec4', '#6c8aa6
 const viewTitles = {
   overview: ['总览看板', '聚焦在京中央部委、高校及科研院所政府采购招投标全景'],
   radar: ['招标与商机雷达', '汇总公开招标、询价、竞争性谈判与资格预审 4 大渠道商机'],
-  pricing: ['智能报价与对手', '基于官方三级品目历史中标基准辅助报价并锁定头号对手'],
+  pricing: ['智能报价与对手', '基于官方三级品目历史中标基准辅助报价、锁定头号对手，并查看采购人完整画像'],
   savings: ['预算节约率分析', '用项目编号把招标预算与中标价对齐，给出品目、采购人、代理机构的节约率基准'],
   thresholds: ['投标门槛体检', '从招标公告全文识别中小企业预留、联合体、进口、特定资格与信用记录等关键门槛'],
   renewals: ['续约到期日历', '从公告原文提取合同期限与起止日期，推算到期节点，提前锁定续约与重新招标商机'],
   agencyrank: ['代理机构红黑榜', '综合项目量、中标金额、代理费率、废标率与更正率评估代理机构'],
   concentration: ['供应商竞争集中度', '按官方三级品目计算 CR4 / HHI 与龙头供应商份额，识别高壁垒与高机会品目'],
-  risks: ['废标避坑与预警', '汇总废标、终止、流标、更正、延期与变更项目'],
+  risks: ['废标原因与预警', '从详情原文透视废标/流标原因分布，并汇总更正、延期与变更项目'],
   sectors: ['单位板块分层', '对比部委机关、高校、科研院所与医院四大采购群体'],
   rebid: ['二次招标捡漏', '识别曾流标或再次招标的在京中央低竞争商机'],
-  single: ['单一来源透视', '分析 265 条单一来源采购的单位分布与项目特征'],
-  prequal: ['资格预审先机', '在正式开标前提前锁定 177 条资格预审大项目'],
+  single: ['单一来源透视', '分析单一来源采购的单位分布与项目特征'],
+  prequal: ['资格预审先机', '在正式开标前提前锁定资格预审大项目'],
   lifecycle: ['项目全生命周期', '按项目编号串联公开招标、更正与中标/成交'],
   pinmu: ['官方品目分析', '基于 CCGP 官方多级品目统计规模与金额'],
   orgs: ['采购人 · 中标 · 废标', '识别高频采购单位、绿色中标强者、高频废标单位与代理机构'],
@@ -789,7 +794,7 @@ function drawBprefTable() {
       const topTxt = b.top_winner ? `<a class="link-title winner-hl" onclick="openCompany('${esc(b.top_winner)}')">${esc(shortName(b.top_winner,14))}</a> <span class="badge ${isSticky?'b-fail':''}">${b.conc_pct}%${isSticky?' 高粘性':''}</span>` : '—';
       return `<tr>
         <td data-label="排名" class="nw">${i+1}</td>
-        <td data-label="采购人" class="full-row">${esc(b.name)}</td>
+        <td data-label="采购人" class="full-row"><a class="link-title" onclick="openBuyer('${esc(b.name)}')">${esc(b.name)}</a></td>
         <td data-label="项目数" class="nw" style="text-align:right">${b.proj_cnt}</td>
         <td data-label="流标率" class="nw" style="text-align:right">${b.fail_rate}%</td>
         <td data-label="平均周期" class="nw" style="text-align:right">${b.avg_cycle!=null?b.avg_cycle+'天':'—'}</td>
@@ -824,21 +829,35 @@ window.calcQuote = () => {
 };
 let riskMode = 'all';
 function drawRisks() {
+  const fr = DATA.fail_reasons || { total: 0, labeled: 0, labeled_pct: 0, cats: [] };
+  const topCat = fr.cats && fr.cats[0] ? fr.cats[0] : { name: '—', pct: 0 };
   document.getElementById('kpi-risks').innerHTML = [
     ['全部避坑预警', DATA.meta.risk_count + ' 条', '含废标/终止/流标/更正/延期', ''],
     ['废标/终止/流标', DATA.meta.fail_count + ' 条', '重点关注不足3家等风险', 'amt-hl'],
+    ['明确写明原因', fr.labeled.toLocaleString() + ' 条', `占废标/流标 ${fr.labeled_pct}%，来自详情原文规则识别`, ''],
+    ['首要废标主因', topCat.pct + '%', `${topCat.name}（${topCat.count} 条）`, ''],
     ['涉及废标采购单位', DATA.top_fail_buyers.length + ' 家', '投标前重点复核资质', ''],
   ].map(([k,v,s,cls])=>`<div class="kpi-card"><div class="kpi-label">${k}</div><div class="kpi-val ${cls}">${v}</div><div class="kpi-sub">${s}</div></div>`).join('');
+  renderChart('chart-fail-reason', c => {
+    const rows = [...(fr.cats || [])].reverse();
+    c.options({ paddingRight: 86 });
+    c.coordinate({ transform: [{ type: 'transpose' }] });
+    c.interval().data(rows).encode('x', 'name').encode('y', 'count').style('fill', PALETTE[0])
+      .axis('x', { title: '原因类别' }).axis('y', { title: '公告数（条）' })
+      .label({ text: d => `${d.count} 条（${d.pct}%）`, textAlign: 'start', dx: 6, fontSize: 11 })
+      .tooltip({ title: 'name', items: [{ field: 'count', name: '公告数' }, { field: 'pct', name: '占比%' }] });
+  });
   drawRisksTable();
 }
 function drawRisksTable() {
   const q = (document.getElementById('risk-q')?.value || '').trim().toLowerCase();
   const sec = document.getElementById('risk-sec')?.value || '';
+  const reason = document.getElementById('risk-reason')?.value || '';
   const base = riskMode === 'fail' ? DATA.risks.filter(x => x.is_fail) : DATA.risks;
-  const rows = base.filter(r => (!sec || r.sector === sec) && (!q || `${r.title} ${r.buyer} ${r.kind} ${r.cat}`.toLowerCase().includes(q)));
+  const rows = base.filter(r => (!sec || r.sector === sec) && (!reason || (r.is_fail && r.reason === reason)) && (!q || `${r.title} ${r.buyer} ${r.kind} ${r.cat} ${r.reason||''} ${r.snippet||''}`.toLowerCase().includes(q)));
   const elCnt = document.getElementById('risk-cnt'); if (elCnt) elCnt.textContent = `共 ${rows.length} 条${rows.length>200?'（显示前 200 条）':''}`;
-  document.getElementById('tbl-risks').innerHTML = `<thead><tr><th>类型</th><th>栏目</th><th>板块</th><th>日期</th><th>项目名称</th><th>采购单位</th></tr></thead><tbody>` +
-    rows.slice(0,200).map(r=>`<tr><td data-label="类型" class="nw"><span class="badge ${r.is_fail?'b-fail':'b-corr'}">${esc(r.kind)}</span></td><td data-label="栏目" class="nw">${esc(r.cat)}</td><td data-label="板块" class="nw">${esc(r.sector)}</td><td data-label="日期" class="nw">${esc(r.date)}</td><td data-label="项目" class="full-row"><a class="link-title" href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.title)}</a></td><td data-label="采购单位">${esc(r.buyer||'—')}</td></tr>`).join('') + `</tbody>`;
+  document.getElementById('tbl-risks').innerHTML = `<thead><tr><th>类型</th><th>废标原因（规则识别）</th><th>栏目</th><th>板块</th><th>日期</th><th>项目名称</th><th>采购单位</th></tr></thead><tbody>` +
+    rows.slice(0,200).map(r=>`<tr><td data-label="类型" class="nw"><span class="badge ${r.is_fail?'b-fail':'b-corr'}">${esc(r.kind)}</span></td><td data-label="废标原因">${r.is_fail?`<span class="badge ${r.reason==='其他/未说明'?'':'b-corr'}">${esc(r.reason||'其他/未说明')}</span>${r.snippet?`<div style="font-size:11px;color:var(--text-muted);margin-top:3px;max-width:230px;line-height:1.4">${esc(r.snippet)}</div>`:''}`:'—'}</td><td data-label="栏目" class="nw">${esc(r.cat)}</td><td data-label="板块" class="nw">${esc(r.sector)}</td><td data-label="日期" class="nw">${esc(r.date)}</td><td data-label="项目" class="full-row"><a class="link-title" href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.title)}</a></td><td data-label="采购单位">${esc(r.buyer||'—')}</td></tr>`).join('') + `</tbody>`;
 }
 
 function drawOverview() {
@@ -963,7 +982,7 @@ function drawLifecycle(reset) {
   document.getElementById('tbl-lifecycle').innerHTML = `<thead><tr><th>项目编号</th><th>状态</th><th>类型</th><th>项目名称</th><th>采购人</th><th>中标人</th><th style="text-align:right">预算(万)</th><th style="text-align:right">中标(万)</th><th style="text-align:right">节资率</th><th>最新日期</th></tr></thead><tbody>` +
     rows.map(r => `<tr class="clickable" onclick="openLC('${esc(r.code)}')">
       <td data-label="项目编号" class="nw">${esc(r.code)}</td>
-      <td data-label="状态" class="nw"><span class="badge ${stCls(r.status)}">${esc(r.status)}</span></td>
+      <td data-label="状态" class="nw"><span class="badge ${stCls(r.status)}">${esc(r.status)}</span>${r.partial_term?' <span class="badge b-corr" title="项目既有中标/成交公告，也有废标/终止/流标公告">部分终止</span>':''}</td>
       <td data-label="类型" class="nw"><span class="badge">${esc(r.ptype)}</span></td>
       <td data-label="项目名称" class="full-row">${esc(r.title)}${r.it?' <span class="badge b-it">信息化</span>':''}</td>
       <td data-label="采购人">${esc(r.buyer||'—')}</td>
@@ -979,7 +998,7 @@ function drawLifecycle(reset) {
       (all.length > rows.length ? ` <button class="icon-btn" onclick="lcShowMore()">加载更多（+300）</button>` : '');
   }
 }
-window.exportLifecycleCSV=()=>downloadCSV(`CCGP项目全生命周期_${DATA.meta.today}.csv`,['项目编号','状态','类型','项目名称','采购人','中标人','预算(万)','中标(万)','节资率(%)','最新日期'],getFilteredLC().map(r=>[r.code,r.status,r.ptype,r.title,r.buyer,r.winner,r.budget,r.win,r.savings,r.last_date]));
+window.exportLifecycleCSV=()=>downloadCSV(`CCGP项目全生命周期_${DATA.meta.today}.csv`,['项目编号','状态','类型','项目名称','采购人','中标人','预算(万)','中标(万)','节资率(%)','最新日期','备注'],getFilteredLC().map(r=>[r.code,r.status,r.ptype,r.title,r.buyer,r.winner,r.budget,r.win,r.savings,r.last_date,r.partial_term?'中标后另有废标/终止':'' ]));
 
 function drawPinmu() {
   const rows = [...DATA.top_pinmu].reverse();
@@ -1019,7 +1038,7 @@ function drawOrgsTables() {
   const fails = DATA.top_fail_buyers.filter(f => !fq || f.name.toLowerCase().includes(fq));
   const agents = DATA.top_agents.filter(a => !aq || a.name.toLowerCase().includes(aq));
   document.getElementById('tbl-fail-buyers').innerHTML = `<thead><tr><th>#</th><th>采购单位</th><th>废标/终止/流标次数</th></tr></thead><tbody>` +
-    fails.map((f,i)=>`<tr><td data-label="排名" class="nw">${i+1}</td><td data-label="采购单位" class="full-row">${esc(f.name)}</td><td data-label="次数" class="nw"><span class="badge b-fail">${f.count} 次</span></td></tr>`).join('') + `</tbody>`;
+    fails.map((f,i)=>`<tr><td data-label="排名" class="nw">${i+1}</td><td data-label="采购单位" class="full-row"><a class="link-title" onclick="openBuyer('${esc(f.name)}')">${esc(f.name)}</a></td><td data-label="次数" class="nw"><span class="badge b-fail">${f.count} 次</span></td></tr>`).join('') + `</tbody>`;
   document.getElementById('tbl-agents').innerHTML = `<thead><tr><th>#</th><th>代理机构</th><th>项目数</th><th>累计代理费</th><th>平均代理费</th></tr></thead><tbody>` +
     agents.map((a,i)=>`<tr><td data-label="排名" class="nw">${i+1}</td><td data-label="代理机构" class="full-row">${esc(a.name)}</td><td data-label="项目数" class="nw">${a.count}</td><td data-label="累计代理费" class="amt-hl nw">${fmtWan(a.fee_total_wan)}</td><td data-label="平均代理费" class="nw">${fmtWan(a.fee_avg_wan)}</td></tr>`).join('') + `</tbody>`;
 }
@@ -1110,6 +1129,41 @@ window.openCompany = name => {
   const cp=DATA.companies[name]; if(!cp) return;
   showDrawer(cp.name,'中标企业竞争画像档案',`<div class="drawer-kv"><div class="drawer-k">中标次数</div><div><strong>${cp.count} 次</strong></div><div class="drawer-k">累计中标</div><div class="amt-hl">${fmtWan(cp.total_wan)}</div><div class="drawer-k">主营品目</div><div>${esc(cp.top_pinmus.join('、')||'—')}</div><div class="drawer-k">合作采购单位</div><div>${esc(cp.top_buyers.join('、')||'—')}</div></div>`+cp.projects.map(p=>`<div class="drawer-proj"><a class="link-title" href="${esc(p.url)}" target="_blank" rel="noopener">${esc(p.title)}</a><div style="color:var(--text-muted);margin-top:3px">${esc(p.date)} · ${esc(p.pinmu)} · <span class="amt-hl">${fmtWan(p.win)}</span></div></div>`).join(''));
 };
+window.openBuyer = name => {
+  const rows = DATA.ledger.filter(x => x.buyer === name);
+  if(!rows.length) return;
+  const validCode = c => c && c.length >= 5 && /\d/.test(c) && c !== '/';
+  const codes = new Set(rows.map(x => x.code).filter(validCode));
+  const wins = rows.filter(x => x.cat === '中标公告' || x.cat === '成交公告');
+  const winAmt = wins.reduce((s,x) => s + (x.win || 0), 0);
+  const budgetByCode = {};
+  rows.forEach(x => { if(x.budget && x.code) budgetByCode[x.code] = Math.max(budgetByCode[x.code] || 0, x.budget); });
+  const budgetAmt = Object.values(budgetByCode).reduce((a,b) => a + b, 0);
+  const failCnt = rows.filter(x => /(废标|终止|流标|取消|失败)/.test(x.title) && !(x.cat === '中标公告' || x.cat === '成交公告')).length;
+  const sup = {};
+  wins.forEach(x => { if(!x.winner) return; const s = sup[x.winner] || (sup[x.winner] = {n:0, amt:0}); s.n++; s.amt += x.win || 0; });
+  const topSup = Object.entries(sup).sort((a,b) => (b[1].amt - a[1].amt) || (b[1].n - a[1].n)).slice(0,5);
+  const pm = {};
+  rows.forEach(x => { if(x.pinmu && x.pinmu !== '未分类') pm[x.pinmu] = (pm[x.pinmu] || 0) + 1; });
+  const topPm = Object.entries(pm).sort((a,b) => b[1] - a[1]).slice(0,5);
+  const ag = {};
+  rows.forEach(x => { if(x.agent && x.agent !== '详见公告正文' && x.agent !== '详见公告') ag[x.agent] = (ag[x.agent] || 0) + 1; });
+  const topAg = Object.entries(ag).sort((a,b) => b[1] - a[1]).slice(0,3);
+  const recent = rows.slice().sort((a,b) => (b.date || '').localeCompare(a.date || '')).slice(0,12);
+  const kv = `<div class="drawer-kv">
+    <div class="drawer-k">公告数</div><div><strong>${rows.length} 条</strong></div>
+    <div class="drawer-k">涉及项目</div><div>${codes.size} 个</div>
+    <div class="drawer-k">中标/成交</div><div>${wins.length} 条</div>
+    <div class="drawer-k">中标累计</div><div class="amt-hl">${fmtWan(winAmt)}</div>
+    <div class="drawer-k">项目预算累计</div><div>${fmtWan(budgetAmt)}</div>
+    <div class="drawer-k">废标/终止/流标</div><div>${failCnt} 条</div>
+    <div class="drawer-k">主要品目</div><div>${esc(topPm.map(([k,v]) => `${k}(${v})`).join('、') || '—')}</div>
+    <div class="drawer-k">常用代理</div><div>${esc(topAg.map(([k,v]) => `${k}(${v})`).join('、') || '—')}</div>
+  </div>`;
+  const supHtml = topSup.length ? `<div style="font-weight:700;margin:4px 0 8px">高频中标供应商</div>` + topSup.map(([n,s]) => `<div class="drawer-proj" style="padding:7px 0"><a class="link-title winner-hl" onclick="openCompany('${esc(n)}')">${esc(n)}</a><span style="float:right;font-size:12px;color:var(--text-muted)">${s.n} 次 · ${fmtWan(s.amt)}</span></div>`).join('') : '';
+  const his = `<div style="font-weight:700;margin:12px 0 8px">近期公告</div>` + recent.map(x => `<div class="drawer-proj"><a class="link-title" href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.title)}</a><div style="color:var(--text-muted);margin-top:3px">${esc(x.date)} · ${esc(x.cat)} · ${esc(x.pinmu||'')}${x.win!=null?` · <span class="amt-hl">${fmtWan(x.win)}</span>`:(x.budget!=null?` · 预算 ${fmtWan(x.budget)}`:'')}</div></div>`).join('');
+  showDrawer('采购人：' + name, `采购画像档案 · 共 ${rows.length} 条公告 / ${codes.size} 个项目`, kv + supHtml + his);
+};
 window.openExpert = name => {
   const e=DATA.experts.find(x=>x.name===name); if(!e) return;
   showDrawer('评审专家：'+e.name,'CCGP 评审档案',`<div class="drawer-kv"><div class="drawer-k">评审次数</div><div><strong>${e.count} 次</strong></div><div class="drawer-k">涉评金额</div><div class="amt-hl">${fmtWan(e.amount_wan)}</div><div class="drawer-k">最常搭档</div><div>${esc(e.top_peer)} (${e.top_peer_cnt}次)</div></div>`+e.projects.map(p=>`<div class="drawer-proj"><a class="link-title" href="${esc(p.url)}" target="_blank" rel="noopener">${esc(p.title)}</a><div style="color:var(--text-muted);margin-top:3px">${esc(p.date)} · <span class="amt-hl">${fmtWan(p.win_wan)}</span>${p.winner?' · 中标：<span class="winner-hl">'+esc(p.winner)+'</span>':''}</div></div>`).join(''));
@@ -1122,7 +1176,8 @@ window.openLC = code => {
   })).sort((a,b) => a.date < b.date ? -1 : (a.date > b.date ? 1 : 0));
   const evCls = c => (c==='中标公告'||c==='成交公告')?'is-win':(c==='更正公告'?'is-corr':'');
   const tagCls = c => (c==='中标公告'||c==='成交公告')?'b-win':(c==='更正公告'?'b-corr':'b-bid');
-  const body = `<div style="margin-bottom:14px;font-size:13px;color:var(--text-muted)">采购人：<strong>${esc(r.buyer||'—')}</strong> · 状态：<strong>${esc(r.status)}</strong> · 类型：<strong>${esc(r.ptype)}</strong></div><div class="tl-wrap">` +
+  const body = `<div style="margin-bottom:14px;font-size:13px;color:var(--text-muted)">采购人：<strong>${esc(r.buyer||'—')}</strong> · 状态：<strong>${esc(r.status)}</strong>${r.partial_term?'（部分包/轮已废标或终止）':''} · 类型：<strong>${esc(r.ptype)}</strong></div>` +
+    `<div class="drawer-kv"><div class="drawer-k">预算（最高）</div><div class="amt-hl">${fmtWan(r.budget)}</div><div class="drawer-k">中标累计</div><div class="amt-hl">${fmtWan(r.win)}</div><div class="drawer-k">中标人</div><div>${esc(r.winner||'—')}</div><div class="drawer-k">节资率</div><div>${r.savings!=null?r.savings+'%':'—'}</div></div><div class="tl-wrap">` +
     evs.map(ev=>`<div class="tl-item ${evCls(ev.cat)}">
       <div style="display:flex;justify-content:space-between;margin-bottom:4px"><span class="badge ${tagCls(ev.cat)}">${esc(ev.cat)}</span><span style="font-size:12px;color:var(--text-muted)">${esc(ev.date)}</span></div>
       ${ev.amt!=null?`<div>金额：<span class="amt-hl">${fmtWan(ev.amt)}</span></div>`:''}
@@ -1468,7 +1523,7 @@ document.getElementById('winner-toggle').addEventListener('click',e=>{ const b=e
 ['rb-q','rb-sec'].forEach(id=>document.getElementById(id).addEventListener(id==='rb-q'?'input':'change',drawRebid));
 ['ss-q','ss-sec'].forEach(id=>document.getElementById(id).addEventListener(id==='ss-q'?'input':'change',drawSingleTable));
 ['pq-q','pq-sec'].forEach(id=>document.getElementById(id).addEventListener(id==='pq-q'?'input':'change',drawPrequal));
-['risk-q','risk-sec'].forEach(id=>document.getElementById(id).addEventListener(id==='risk-q'?'input':'change',drawRisksTable));
+['risk-q','risk-sec','risk-reason'].forEach(id=>document.getElementById(id).addEventListener(id==='risk-q'?'input':'change',drawRisksTable));
 ['org-fail-q','org-agent-q'].forEach(id=>document.getElementById(id).addEventListener('input',drawOrgsTables));
 ['exp-q','exp-sort'].forEach(id=>document.getElementById(id).addEventListener(id==='exp-q'?'input':'change',drawExpertsTable));
 ['l-q','l-st','l-pt','l-sort'].forEach(id=>document.getElementById(id).addEventListener(id==='l-q'?'input':'change',drawLifecycle));
