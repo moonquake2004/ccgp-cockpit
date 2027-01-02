@@ -409,7 +409,7 @@ def build_payload() -> dict:
                 for x in items_s
             ],
         })
-    lifecycle.sort(key=lambda x: (-x["stages"], -x["notice_count"], "" if not x["last_date"] else "".join(chr(255 - ord(c)) for c in x["last_date"])))
+    lifecycle.sort(key=lambda x: (x["last_date"] or "", x["stages"], x["notice_count"]), reverse=True)
 
     # Discount quartiles by ptype (matching zycg view-bidding)
     def pct_val(vals, q):

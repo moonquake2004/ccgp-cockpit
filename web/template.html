@@ -487,7 +487,7 @@
         <div class="card-head">
           <div>
             <div class="card-title">项目全生命周期追踪</div>
-            <div class="card-sub">按项目编号聚合招标、更正、中标与终止公告；默认按「阶段数 → 公告数 → 最新日期」排序，可切换排序；点击任意行在右侧抽屉查看完整时间轴</div>
+            <div class="card-sub">按项目编号聚合招标、更正、中标与终止公告；默认按最新日期从新到旧排序，可切换其他排序方式；点击任意行在右侧抽屉查看完整时间轴</div>
           </div>
           <button class="icon-btn" onclick="exportLifecycleCSV()">⬇ 导出 CSV</button>
         </div>
@@ -507,8 +507,8 @@
             <option value="工程类">工程类</option>
           </select>
           <select id="l-sort">
+            <option value="date" selected>最新日期（新→旧）</option>
             <option value="stages">综合排序（阶段数→公告数→最新日期）</option>
-            <option value="date">最新日期（新→旧）</option>
             <option value="amt">金额（中标或预算，高→低）</option>
             <option value="cnt">公告数（多→少）</option>
           </select>
@@ -947,7 +947,7 @@ function getFilteredLC() {
   const q = document.getElementById('l-q').value.trim().toLowerCase();
   const st = document.getElementById('l-st').value;
   const pt = document.getElementById('l-pt').value;
-  const sk = document.getElementById('l-sort')?.value || 'stages';
+  const sk = document.getElementById('l-sort')?.value || 'date';
   const list = DATA.lifecycle.filter(r => (!st || r.status===st) && (!pt || r.ptype===pt) && (!q || `${r.title} ${r.code} ${r.buyer} ${r.winner}`.toLowerCase().includes(q)));
   if (sk === 'date') list.sort((a,b) => (b.last_date||'').localeCompare(a.last_date||''));
   else if (sk === 'amt') list.sort((a,b) => ((b.win ?? b.budget ?? -1) - (a.win ?? a.budget ?? -1)));
