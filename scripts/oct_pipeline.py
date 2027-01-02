@@ -100,7 +100,7 @@ def main():
                     "scripts/backfill_range.py", "scripts/download_missing.py", "scripts/oct_pipeline.py"], cwd=str(ROOT))
     staged = subprocess.run(["git", "diff", "--cached", "--quiet"], cwd=str(ROOT)).returncode
     if staged != 0:
-        msg = f"chore: complete {args.label} 2026 CCGP backfill ({total} total)"
+        msg = f"chore: complete {args.label} {args.start[:4]} CCGP backfill ({total} total)"
         r = subprocess.run(["git", "-c", "user.name=waterfly",
                             "-c", "user.email=waterfly@waterflydeMacBook-Air-2.local",
                             "commit", "-m", msg], cwd=str(ROOT))
